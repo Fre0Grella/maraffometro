@@ -49,11 +49,17 @@ class Statement {
   }
 }
 
-export function createTestD1(): D1Database {
+/**
+ * A database with every migration applied. `seed` runs just before the
+ * migration whose file name starts with `before`, to test what a migration
+ * does to data already there.
+ */
+export function createTestD1(seed?: { before: string; run: (db: DatabaseSync) => void }): D1Database {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   const dir = join(import.meta.dirname, "..", "migrations");
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
+    if (seed && f.startsWith(seed.before)) seed.run(db);
     db.exec(readFileSync(join(dir, f), "utf8"));
   }
   const d1 = {

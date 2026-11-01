@@ -15,24 +15,26 @@ interface ResultRow {
 }
 
 /**
- * Everything the ratings are fitted on: every finished set of every match that
- * was not voided, plus one result per match that was decided over at least two
- * finished sets (a match stopped after one set is just that set).
+ * Everything a compagnia's ratings are fitted on: every finished set of its
+ * matches that were not voided, plus one result per match that was decided
+ * over at least two finished sets (a match stopped after one set is just that
+ * set).
  */
-async function loadResults(db: D1Database): Promise<RatedResult[]> {
+async function loadResults(db: D1Database, groupId: string): Promise<RatedResult[]> {
   const { results } = await db
     .prepare(
       `SELECT s.match_id, m.played_at, s.set_index, s.target, s.score_a, s.score_b, s.winner_team, mp.seat, mp.player_id
          FROM match_sets s
          JOIN matches m ON m.id = s.match_id
          JOIN match_players mp ON mp.match_id = s.match_id
-        WHERE m.voided_at IS NULL AND s.winner_team IS NOT NULL
+        WHERE m.group_id = ?1 AND m.voided_at IS NULL AND s.winner_team IS NOT NULL
        UNION ALL
        SELECT m.id, m.played_at, NULL, NULL, NULL, NULL, m.winner_team, mp.seat, mp.player_id
          FROM matches m
          JOIN match_players mp ON mp.match_id = m.id
-        WHERE m.voided_at IS NULL AND m.winner_team IS NOT NULL AND m.sets_won_a + m.sets_won_b >= 2`,
+        WHERE m.group_id = ?1 AND m.voided_at IS NULL AND m.winner_team IS NOT NULL AND m.sets_won_a + m.sets_won_b >= 2`,
     )
+    .bind(groupId)
     .all<ResultRow>();
 
   const grouped = new Map<string, { row: ResultRow; seats: string[] }>();
@@ -53,31 +55,38 @@ async function loadResults(db: D1Database): Promise<RatedResult[]> {
 }
 
 /**
- * Refits every rating from the full history and replaces the stored table.
- * When a match was just recorded, also notes what it did to its four players.
+ * Refits a compagnia's ratings from its full history and replaces them.
+ * Nothing played in another compagnia goes in, so nothing there can move
+ * them. When a match was just recorded, also notes what it did to its four
+ * players.
  */
-export async function recomputeRatings(db: D1Database, recordedMatch?: { id: string; players: string[] }): Promise<void> {
+export async function recomputeRatings(
+  db: D1Database,
+  groupId: string,
+  recordedMatch?: { id: string; players: string[] },
+): Promise<void> {
   const { results: previous } = await db
-    .prepare("SELECT player_id, theta, rating FROM ratings")
+    .prepare("SELECT player_id, theta, rating FROM ratings WHERE group_id = ?")
+    .bind(groupId)
     .all<{ player_id: string; theta: number; rating: number }>();
   const warm = new Map(previous.map((p) => [p.player_id, p.theta]));
   const before = new Map(previous.map((p) => [p.player_id, p.rating]));
 
-  const ratings = computeRatings(await loadResults(db), warm);
+  const ratings = computeRatings(await loadResults(db, groupId), warm);
   const now = new Date().toISOString();
 
   // One statement per table, whatever the number of players: see insertMatch.
   const rows = [...ratings].map(([id, r]) => ({ id, ...r }));
   const stmts: D1PreparedStatement[] = [
-    db.prepare("DELETE FROM ratings"),
+    db.prepare("DELETE FROM ratings WHERE group_id = ?").bind(groupId),
     db
       .prepare(
-        `INSERT INTO ratings (player_id, theta, rating, uncertainty, sets_rated, updated_at)
-         SELECT json_extract(value, '$.id'), json_extract(value, '$.theta'), json_extract(value, '$.rating'), json_extract(value, '$.uncertainty'),
+        `INSERT INTO ratings (group_id, player_id, theta, rating, uncertainty, sets_rated, updated_at)
+         SELECT ?3, json_extract(value, '$.id'), json_extract(value, '$.theta'), json_extract(value, '$.rating'), json_extract(value, '$.uncertainty'),
                 json_extract(value, '$.setsRated'), ?1
            FROM json_each(?2)`,
       )
-      .bind(now, JSON.stringify(rows)),
+      .bind(now, JSON.stringify(rows), groupId),
   ];
   if (recordedMatch) {
     const changes = recordedMatch.players
@@ -105,23 +114,30 @@ interface LeaderRow extends PlayerRow {
   last_change: number | null;
 }
 
-export async function leaderboard(db: D1Database): Promise<LeaderboardEntryDTO[]> {
+/**
+ * A compagnia's leaderboard. Deleted accounts and removed members are left
+ * off it; their results still shaped everyone else's rating.
+ */
+export async function leaderboard(db: D1Database, groupId: string): Promise<LeaderboardEntryDTO[]> {
   const { results } = await db
     .prepare(
       `SELECT p.*, r.rating, r.uncertainty, r.sets_rated,
          (SELECT COUNT(*) FROM match_sets s JOIN matches m ON m.id = s.match_id
             JOIN match_players mp ON mp.match_id = s.match_id
-           WHERE mp.player_id = p.id AND m.voided_at IS NULL AND s.winner_team = mp.team) AS sets_won,
+           WHERE m.group_id = ?1 AND mp.player_id = p.id AND m.voided_at IS NULL AND s.winner_team = mp.team) AS sets_won,
          (SELECT COUNT(*) FROM matches m JOIN match_players mp ON mp.match_id = m.id
-           WHERE mp.player_id = p.id AND m.voided_at IS NULL) AS matches_played,
+           WHERE m.group_id = ?1 AND mp.player_id = p.id AND m.voided_at IS NULL) AS matches_played,
          (SELECT COUNT(*) FROM matches m JOIN match_players mp ON mp.match_id = m.id
-           WHERE mp.player_id = p.id AND m.voided_at IS NULL AND m.winner_team = mp.team) AS matches_won,
+           WHERE m.group_id = ?1 AND mp.player_id = p.id AND m.voided_at IS NULL AND m.winner_team = mp.team) AS matches_won,
          (SELECT rc.rating_after - rc.rating_before FROM rating_changes rc JOIN matches m ON m.id = rc.match_id
-           WHERE rc.player_id = p.id AND m.voided_at IS NULL ORDER BY m.played_at DESC LIMIT 1) AS last_change
+           WHERE m.group_id = ?1 AND rc.player_id = p.id AND m.voided_at IS NULL ORDER BY m.played_at DESC LIMIT 1) AS last_change
        FROM ratings r JOIN players p ON p.id = r.player_id
-      WHERE p.deleted_at IS NULL
+      WHERE r.group_id = ?1 AND p.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM group_members gm
+                         WHERE gm.group_id = ?1 AND gm.player_id = p.id AND gm.removed_at IS NOT NULL)
       ORDER BY r.rating DESC`,
     )
+    .bind(groupId)
     .all<LeaderRow>();
 
   // Everyone is ranked from their first finished set; below PROVISIONAL_SETS

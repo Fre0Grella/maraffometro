@@ -1,4 +1,4 @@
-import type { BestSetDTO, PartnerStatDTO, PlayerStatsDTO, Seat, SetTarget, Team } from "@maraffometro/shared";
+import type { BestSetDTO, GroupRefDTO, PartnerStatDTO, PlayerStatsDTO, Seat, SetTarget, Team } from "@maraffometro/shared";
 import { HAND_POINTS } from "@maraffometro/shared";
 import { leaderboard } from "./ratings";
 import { listMatches } from "./matches";
@@ -39,35 +39,47 @@ function rate(s: { sets: number; setsWon: number }): number {
   return s.sets === 0 ? 0 : s.setsWon / s.sets;
 }
 
-export async function playerStats(db: D1Database, player: PlayerRow): Promise<PlayerStatsDTO> {
+/**
+ * A player's numbers over the matches of some compagnie: one (`scope` is its
+ * id, and the rating is the one there) or all those the viewer shares with
+ * the player (`scope` "all", no rating).
+ */
+export async function playerStats(
+  db: D1Database,
+  player: PlayerRow,
+  scope: { id: string; groups: GroupRefDTO[] },
+  shared: GroupRefDTO[],
+): Promise<PlayerStatsDTO> {
   const id = player.id;
+  const groupIds = JSON.stringify(scope.groups.map((g) => g.id));
+  const inScope = "m.group_id IN (SELECT value FROM json_each(?2))";
   const [mine, sets, hands] = await db.batch([
     db
       .prepare(
         `SELECT mp.match_id, mp.seat, mp.team, m.winner_team FROM match_players mp
            JOIN matches m ON m.id = mp.match_id
-          WHERE mp.player_id = ? AND m.voided_at IS NULL
+          WHERE mp.player_id = ?1 AND m.voided_at IS NULL AND ${inScope}
           ORDER BY m.played_at DESC`,
       )
-      .bind(id),
+      .bind(id, groupIds),
     db
       .prepare(
         `SELECT s.match_id || ':' || s.set_index AS k, s.match_id, s.target, s.score_a, s.score_b, m.played_at,
                 s.winner_team, mp.seat, mp.player_id FROM match_sets s
            JOIN matches m ON m.id = s.match_id
            JOIN match_players mp ON mp.match_id = s.match_id
-          WHERE m.voided_at IS NULL AND s.winner_team IS NOT NULL
-            AND s.match_id IN (SELECT match_id FROM match_players WHERE player_id = ?)`,
+          WHERE m.voided_at IS NULL AND s.winner_team IS NOT NULL AND ${inScope}
+            AND s.match_id IN (SELECT match_id FROM match_players WHERE player_id = ?1)`,
       )
-      .bind(id),
+      .bind(id, groupIds),
     db
       .prepare(
         `SELECT h.match_id, h.mano_seat, h.points_a, h.points_b, h.maraffa FROM hands h
            JOIN matches m ON m.id = h.match_id
-          WHERE m.voided_at IS NULL
-            AND h.match_id IN (SELECT match_id FROM match_players WHERE player_id = ?)`,
+          WHERE m.voided_at IS NULL AND ${inScope}
+            AND h.match_id IN (SELECT match_id FROM match_players WHERE player_id = ?1)`,
       )
-      .bind(id),
+      .bind(id, groupIds),
   ]);
   const myMatches = mine!.results as MySeatRow[];
   const seatIn = new Map(myMatches.map((m) => [m.match_id, m]));
@@ -162,9 +174,11 @@ export async function playerStats(db: D1Database, player: PlayerRow): Promise<Pl
     .filter(([, s]) => s.sets >= MIN_SETS_FOR_RATE)
     .sort((a, b) => rate(a[1]) - rate(b[1]) || b[1].sets - a[1].sets)[0];
 
-  const board = await leaderboard(db);
+  const board = scope.id === "all" ? [] : await leaderboard(db, scope.id);
   return {
     player: toPlayerDTO(player),
+    scope: scope.id,
+    groups: shared,
     leaderboard: board.find((e) => e.player.id === id) ?? null,
     matchesPlayed: myMatches.length,
     matchesWon,
@@ -184,6 +198,6 @@ export async function playerStats(db: D1Database, player: PlayerRow): Promise<Pl
     worstPartner: worst && worst[0] !== best?.[0] ? stat(worst[0], worst[1]) : null,
     nemesis: nemesis && rate(nemesis[1]) < 0.5 ? stat(nemesis[0], nemesis[1]) : null,
     form,
-    recentMatches: await listMatches(db, { playerId: id, limit: 10 }),
+    recentMatches: await listMatches(db, { groupIds: scope.groups.map((g) => g.id), playerId: id, limit: 10 }),
   };
 }

@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from "vue";
 import { useRouter } from "vue-router";
-import { SET_TARGETS, teamOfSeat, type PlayerDTO, type Seat, type SetTarget } from "@maraffometro/shared";
-import { useMe } from "@/api/queries";
-import { useLiveMatch } from "@/stores/live";
+import { SET_TARGETS, suggestGroup, teamOfSeat, type PlayerDTO, type Seat, type SetTarget } from "@maraffometro/shared";
+import { useMe, usePlayers } from "@/api/queries";
+import { useCurrentGroup } from "@/composables/group";
+import { useLiveMatch, type MatchGroup } from "@/stores/live";
+import BottomSheet from "@/components/BottomSheet.vue";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
 import PlayerPicker from "@/components/PlayerPicker.vue";
 
 const router = useRouter();
 const live = useLiveMatch();
 const { data: me } = useMe();
+const { data: players } = usePlayers();
+const { groups } = useCurrentGroup();
 
 const seats = ref<(PlayerDTO | null)[]>([null, null, null, null]);
 const target = ref<SetTarget>(41);
@@ -19,6 +23,39 @@ const picking = ref<Seat | null>(null);
 watchEffect(() => {
   if (me.value && !seats.value.some((s) => s !== null)) seats.value[0] = me.value;
 });
+
+// ── Which compagnia ─────────────────────────────────────────────────────
+// Follows who is seated (the compagnia most of them are in; on a tie, the
+// most recent) until the player picks one by hand. See docs/design/compagnie.md.
+const picked = ref<MatchGroup | null>(null);
+const choosingGroup = ref(false);
+const newGroupName = ref("");
+
+const memberships = computed(() => {
+  const byId = new Map((players.value ?? []).map((p) => [p.id, p.groupIds]));
+  return seats.value
+    .filter((s): s is PlayerDTO => s !== null)
+    .map((s) => (s.id === me.value?.id ? groups.value.map((g) => g.id) : (byId.get(s.id) ?? [])));
+});
+const suggested = computed(() => suggestGroup(groups.value, memberships.value));
+const group = computed<MatchGroup | null>(() => {
+  if (picked.value) return picked.value;
+  if (suggested.value) return { groupId: suggested.value.id };
+  return me.value ? { newGroup: `Compagnia di ${me.value.name}`.slice(0, 40) } : null;
+});
+const groupLabel = computed(() => {
+  const g = group.value;
+  if (!g) return "";
+  return "newGroup" in g ? g.newGroup : (groups.value.find((x) => x.id === g.groupId)?.name ?? "");
+});
+const isNew = computed(() => !!group.value && "newGroup" in group.value);
+const pickerGroup = computed(() => (group.value && "groupId" in group.value ? group.value.groupId : null));
+
+function pickGroup(g: MatchGroup) {
+  picked.value = g;
+  choosingGroup.value = false;
+  newGroupName.value = "";
+}
 
 const ready = computed(() => seats.value.every((s) => s !== null));
 const seatedIds = computed(() => seats.value.filter((s): s is PlayerDTO => s !== null).map((s) => s.id));
@@ -50,7 +87,7 @@ function rotatePairs() {
 
 function start() {
   if (!ready.value) return;
-  live.start(seats.value as [PlayerDTO, PlayerDTO, PlayerDTO, PlayerDTO], target.value);
+  live.start(seats.value as [PlayerDTO, PlayerDTO, PlayerDTO, PlayerDTO], target.value, group.value ?? undefined);
   router.replace("/table");
 }
 </script>
@@ -72,6 +109,12 @@ function start() {
         Tocca un posto per sedere un giocatore. I compagni stanno uno di fronte all'altro. Chi ha il 4 di denari lo
         dirai dopo aver dato le carte.
       </p>
+
+      <button v-if="group" class="group-chip" :aria-label="`Compagnia: ${groupLabel}. Cambia`" @click="choosingGroup = true">
+        <span class="k">{{ isNew ? "Nuova compagnia" : "Compagnia" }}</span>
+        <strong>{{ groupLabel }}</strong>
+        <span aria-hidden="true">▾</span>
+      </button>
 
       <div class="table" role="group" aria-label="Il tavolo">
         <div class="felt">
@@ -120,8 +163,29 @@ function start() {
       <button class="btn block go" :disabled="!ready || !meSeated" @click="start">Si gioca</button>
     </template>
 
+    <BottomSheet :open="choosingGroup" title="In quale compagnia?" @close="choosingGroup = false">
+      <ul class="groups">
+        <li v-for="g in groups" :key="g.id">
+          <button :aria-pressed="pickerGroup === g.id" @click="pickGroup({ groupId: g.id })">
+            <span class="check" aria-hidden="true">{{ pickerGroup === g.id ? "✓" : "" }}</span>
+            <strong>{{ g.name }}</strong>
+            <small class="muted">{{ g.memberCount }} giocatori</small>
+          </button>
+        </li>
+      </ul>
+      <form class="new-group" @submit.prevent="newGroupName.trim() && pickGroup({ newGroup: newGroupName.trim() })">
+        <label class="field">
+          Nuova compagnia
+          <input v-model="newGroupName" maxlength="40" placeholder="Pallavolo, Bar Centrale…" />
+        </label>
+        <button class="btn" :disabled="!newGroupName.trim()">Crea</button>
+      </form>
+      <p class="muted hint">Nasce con questa partita: chi siede al tavolo ne fa parte.</p>
+    </BottomSheet>
+
     <PlayerPicker
       :open="picking !== null"
+      :group-id="pickerGroup"
       :exclude="seatedIds"
       :title="picking === null ? '' : `Chi siede ${['in basso', 'a destra', 'in alto', 'a sinistra'][picking]}?`"
       @close="picking = null"
@@ -136,7 +200,64 @@ h1 {
   margin: 8px 0 6px;
 }
 .lead {
-  margin: 0 0 18px;
+  margin: 0 0 14px;
+}
+.group-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0 0 16px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  cursor: pointer;
+}
+.group-chip .k {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+}
+.group-chip strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.groups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.groups button {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+}
+.check {
+  font-weight: 800;
+}
+.new-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+.new-group .field {
+  flex: 1;
 }
 .resume {
   padding: 16px;

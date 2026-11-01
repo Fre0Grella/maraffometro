@@ -10,9 +10,11 @@ import {
 } from "@maraffometro/shared";
 import { playersById, toPlayerDTO, type PlayerRow } from "./players";
 import { eligibleVoters, latestProposal } from "./deletions";
+import { addMembers, getGroup, toGroupRef } from "./groups";
 
-interface MatchRow {
+export interface MatchRow {
   id: string;
+  group_id: string;
   played_at: string;
   recorded_by: string;
   sets_won_a: number;
@@ -47,12 +49,20 @@ interface HandRow {
 }
 
 /**
- * Stores a match that has already passed `matchProblem`. One batch, so it lands
- * whole or not at all, and one statement per table however long the match:
- * D1 on the Free plan allows 50 queries per request, and a best-of-three has
+ * Stores a match that has already passed `matchProblem`, in `groupId`, and
+ * makes its four players members of that compagnia. One batch, so it lands
+ * whole or not at all (`before` goes in it too: creating the compagnia the
+ * match starts), and one statement per table however long the match: D1 on
+ * the Free plan allows 50 queries per request, and a best-of-three has
  * thirty-odd hands.
  */
-export async function insertMatch(db: D1Database, match: MatchSubmitDTO, recordedBy: string): Promise<void> {
+export async function insertMatch(
+  db: D1Database,
+  match: MatchSubmitDTO,
+  recordedBy: string,
+  groupId: string,
+  before: D1PreparedStatement[] = [],
+): Promise<void> {
   const result = scoreMatch(match);
   const seats = match.seats.map((player, seat) => ({ seat, player }));
   const sets: { i: number; t: number; a: number; b: number; w: Team | null }[] = [];
@@ -67,11 +77,13 @@ export async function insertMatch(db: D1Database, match: MatchSubmitDTO, recorde
   });
 
   await db.batch([
+    ...before,
     db
       .prepare(
-        "INSERT INTO matches (id, played_at, recorded_by, sets_won_a, sets_won_b, winner_team) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO matches (id, group_id, played_at, recorded_by, sets_won_a, sets_won_b, winner_team) VALUES (?, ?, ?, ?, ?, ?, ?)",
       )
-      .bind(match.id, match.playedAt, recordedBy, result.setsWon[0], result.setsWon[1], result.winner),
+      .bind(match.id, groupId, match.playedAt, recordedBy, result.setsWon[0], result.setsWon[1], result.winner),
+    addMembers(db, groupId, [...match.seats]),
     db
       .prepare(
         `INSERT INTO match_players (match_id, seat, team, player_id)
@@ -99,6 +111,8 @@ export async function getMatchRow(db: D1Database, id: string): Promise<MatchRow 
 }
 
 export interface MatchQuery {
+  /** The compagnie to list from. */
+  groupIds: string[];
   playerId?: string;
   limit: number;
   /** Only matches played before this instant: keyset pagination. */
@@ -107,8 +121,9 @@ export interface MatchQuery {
 }
 
 export async function listMatches(db: D1Database, q: MatchQuery): Promise<MatchSummaryDTO[]> {
-  const where: string[] = [];
-  const params: unknown[] = [];
+  if (q.groupIds.length === 0) return [];
+  const where: string[] = ["m.group_id IN (SELECT value FROM json_each(?))"];
+  const params: unknown[] = [JSON.stringify(q.groupIds)];
   if (!q.includeVoided) where.push("m.voided_at IS NULL");
   if (q.before) {
     where.push("m.played_at < ?");
@@ -118,7 +133,7 @@ export async function listMatches(db: D1Database, q: MatchQuery): Promise<MatchS
     where.push("EXISTS (SELECT 1 FROM match_players mp WHERE mp.match_id = m.id AND mp.player_id = ?)");
     params.push(q.playerId);
   }
-  const sql = `SELECT m.* FROM matches m ${where.length ? "WHERE " + where.join(" AND ") : ""}
+  const sql = `SELECT m.* FROM matches m WHERE ${where.join(" AND ")}
                ORDER BY m.played_at DESC LIMIT ?`;
   const { results } = await db.prepare(sql).bind(...params, q.limit).all<MatchRow>();
   return summarise(db, results);
@@ -160,17 +175,18 @@ function toSummary(
     winner: m.winner_team,
     recordedBy: toPlayerDTO(players.get(m.recorded_by)!),
     voided: m.voided_at !== null,
+    groupId: m.group_id,
   };
 }
 
+/** A match's detail. The caller has already checked the viewer may see its compagnia. */
 export async function getMatchDetail(
   db: D1Database,
-  id: string,
+  m: MatchRow,
   viewerId: string | null,
   viewerIsAdmin = false,
-): Promise<MatchDetailDTO | null> {
-  const m = await getMatchRow(db, id);
-  if (!m) return null;
+): Promise<MatchDetailDTO> {
+  const id = m.id;
   const [summary] = await summarise(db, [m]);
   const [hands, changes] = await db.batch([
     db.prepare("SELECT * FROM hands WHERE match_id = ? ORDER BY set_index, hand_index").bind(id),
@@ -187,6 +203,7 @@ export async function getMatchDetail(
   const deletion = await latestProposal(db, id, viewerId);
   return {
     ...summary!,
+    group: toGroupRef((await getGroup(db, m.group_id))!),
     hands: bySet,
     ratingChanges: (changes!.results as { player_id: string; rating_before: number; rating_after: number }[]).map(
       (c) => ({ playerId: c.player_id, before: Math.round(c.rating_before), after: Math.round(c.rating_after) }),

@@ -19,6 +19,61 @@ export interface PlayerDTO {
 export interface MeDTO extends PlayerDTO {
   email: string | null;
   pictureUrl: string | null;
+  /** The compagnie the player belongs to (not those they were removed from). */
+  groups: MyGroupDTO[];
+}
+
+/** A player as the picker sees them: with the compagnie they share with the caller. */
+export interface PickablePlayerDTO extends PlayerDTO {
+  groupIds: string[];
+}
+
+// ── Compagnie ──────────────────────────────────────────────────────────────
+
+export interface GroupRefDTO {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export interface MyGroupDTO extends GroupRefDTO {
+  memberCount: number;
+  createdAt: string;
+  /** The caller's latest match in it; null if none. */
+  lastPlayedAt: string | null;
+  /** The caller's rating in it; null before their first finished set there. */
+  rating: number | null;
+}
+
+export interface GroupCreateDTO {
+  name: string;
+}
+
+export interface RemovalDTO {
+  id: string;
+  target: PlayerDTO;
+  proposedBy: PlayerDTO;
+  createdAt: string;
+  yes: number;
+  no: number;
+  /** Registered members when the proposal opened, the target excluded. */
+  eligible: number;
+  needed: number;
+  myVote: Vote | null;
+  canVote: boolean;
+}
+
+/** The compagnia page, for anyone with the link; votes only for members (and site admins). */
+export interface GroupDetailDTO extends GroupRefDTO {
+  memberCount: number;
+  membership: "member" | "removed" | "none";
+  members: PlayerDTO[];
+  /** Open removal votes; empty unless the caller is a member or an admin. */
+  removals: RemovalDTO[];
+  /** The caller is a registered member: may rename and propose removals. */
+  canManage: boolean;
+  /** The caller is a site admin and may remove a member outright. */
+  canAdminRemove: boolean;
 }
 
 export interface PlayerUpdateDTO {
@@ -71,6 +126,7 @@ export interface MatchSummaryDTO {
   winner: Team | null;
   recordedBy: PlayerDTO;
   voided: boolean;
+  groupId: string;
 }
 
 export interface RatingChangeDTO {
@@ -80,6 +136,7 @@ export interface RatingChangeDTO {
 }
 
 export interface MatchDetailDTO extends MatchSummaryDTO {
+  group: GroupRefDTO;
   hands: Hand[][];
   ratingChanges: RatingChangeDTO[];
   /** The latest deletion proposal, open or settled; null if there never was one. */
@@ -108,7 +165,14 @@ export interface DeletionProposalDTO {
   canVote: boolean;
 }
 
-export type NotificationType = "deletion_proposed" | "match_deleted" | "deletion_rejected";
+export type NotificationType =
+  | "deletion_proposed"
+  | "match_deleted"
+  | "deletion_rejected"
+  | "group_renamed"
+  | "removal_proposed"
+  | "member_removed"
+  | "removal_rejected";
 
 export interface NotificationDTO {
   id: string;
@@ -118,6 +182,9 @@ export interface NotificationDTO {
   /** Who caused it, e.g. the player proposing a deletion. */
   actor: PlayerDTO | null;
   match: { id: string; playedAt: string } | null;
+  group: GroupRefDTO | null;
+  /** Who a removal vote is about. */
+  target: PlayerDTO | null;
 }
 
 export interface NotificationsDTO {
@@ -132,6 +199,13 @@ export interface MatchSubmitDTO {
   /** Player ids by seat. */
   seats: [string, string, string, string];
   sets: { target: SetTarget; hands: Hand[] }[];
+  /**
+   * The compagnia it goes in. Absent (an app from before compagnie): the
+   * recorder's most recent one.
+   */
+  groupId?: string;
+  /** Instead of `groupId`: create a compagnia with this name for it. */
+  newGroup?: string;
 }
 
 export interface PartnerStatDTO {
@@ -151,6 +225,11 @@ export interface BestSetDTO {
 
 export interface PlayerStatsDTO {
   player: PlayerDTO;
+  /** The compagnia the stats cover, or "all": every compagnia the caller shares with the player. */
+  scope: string;
+  /** The compagnie the caller shares with the player, for the selector. */
+  groups: GroupRefDTO[];
+  /** Null with scope "all": a rating only exists within a compagnia. */
   leaderboard: LeaderboardEntryDTO | null;
   matchesPlayed: number;
   matchesWon: number;

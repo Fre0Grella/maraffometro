@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { useMatches } from "@/api/queries";
+import { computed } from "vue";
+import { useMatches, useMe } from "@/api/queries";
+import { useCurrentGroup } from "@/composables/group";
 import MatchCard from "@/components/MatchCard.vue";
 
-const { data: matches, isLoading, error } = useMatches(undefined, 50);
+const { data: me } = useMe();
+const { current } = useCurrentGroup();
+const { data: matches, isLoading, error } = useMatches(computed(() => current.value?.id), 50);
 </script>
 
 <template>
   <main class="page">
     <h1>Partite</h1>
-    <p v-if="isLoading" class="muted">Carico…</p>
+    <p v-if="me === null && !current" class="muted">
+      Apri il link della tua compagnia, o <RouterLink to="/login">accedi</RouterLink>, per vederne le partite.
+    </p>
+    <p v-else-if="me && !current" class="muted">Ancora nessuna partita: la prima fa nascere la tua compagnia.</p>
+    <p v-else-if="me === undefined || isLoading" class="muted">Carico…</p>
     <p v-else-if="error" class="error">{{ error.message }}</p>
     <p v-else-if="!matches?.length" class="muted">Ancora nessuna partita.</p>
     <div v-else class="list">

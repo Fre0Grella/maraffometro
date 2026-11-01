@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useRegisterSW } from "virtual:pwa-register/vue";
-import type { PlayerDTO } from "@maraffometro/shared";
+import type { PickablePlayerDTO } from "@maraffometro/shared";
 import { api } from "@/api/client";
 import { invalidateResults, keys, useMe } from "@/api/queries";
+import { takePendingGroup, useCurrentGroup } from "@/composables/group";
 import { online } from "@/composables/pwa";
 import { useLiveMatch } from "@/stores/live";
 import { useOutbox } from "@/stores/outbox";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
 import NotificationBell from "@/components/NotificationBell.vue";
+import GroupSwitcher from "@/components/GroupSwitcher.vue";
 
 const route = useRoute();
+const router = useRouter();
 const { data: me } = useMe();
+const { groups } = useCurrentGroup();
 const live = useLiveMatch();
 const outbox = useOutbox();
 const qc = useQueryClient();
@@ -46,7 +50,18 @@ const { needRefresh, updateServiceWorker } = useRegisterSW({
 watch(
   [me, online],
   ([player, isOnline]) => {
-    if (player && isOnline) qc.prefetchQuery({ queryKey: keys.players, queryFn: () => api<PlayerDTO[]>("/players") });
+    if (player && isOnline) qc.prefetchQuery({ queryKey: keys.players, queryFn: () => api<PickablePlayerDTO[]>("/players") });
+  },
+  { immediate: true },
+);
+
+// Opened a compagnia link while signed out, then signed in: back to it.
+watch(
+  me,
+  (player) => {
+    if (!player) return;
+    const slug = takePendingGroup();
+    if (slug) router.replace(`/c/${slug}`);
   },
   { immediate: true },
 );
@@ -74,14 +89,18 @@ onBeforeUnmount(() => {
 
 <template>
   <header v-if="!onTable" class="topbar">
-    <RouterLink to="/" class="brand" aria-label="Maraffometro, classifica">
-      <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
-        <rect x="10" y="6" width="44" height="52" rx="7" fill="var(--card)" stroke="currentColor" stroke-width="3.5" />
-        <circle cx="32" cy="32" r="13" fill="var(--team-a)" />
-        <circle cx="32" cy="32" r="6" fill="var(--gold)" />
-      </svg>
-      <span>Maraffometro</span>
-    </RouterLink>
+    <div class="brand">
+      <RouterLink to="/" class="logo" aria-label="Maraffometro, classifica">
+        <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
+          <rect x="10" y="6" width="44" height="52" rx="7" fill="var(--card)" stroke="currentColor" stroke-width="3.5" />
+          <circle cx="32" cy="32" r="13" fill="var(--team-a)" />
+          <circle cx="32" cy="32" r="6" fill="var(--gold)" />
+        </svg>
+        <span v-if="groups.length < 2">Maraffometro</span>
+      </RouterLink>
+      <!-- Only for a player in two or more compagnie: everyone else never sees the idea. -->
+      <GroupSwitcher v-if="groups.length >= 2" />
+    </div>
     <div class="actions">
       <span v-if="!online" class="offline" role="status">offline</span>
       <NotificationBell v-if="me" />
@@ -153,6 +172,13 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
   text-decoration: none;
   font-family: var(--display);
   font-weight: 800;
@@ -160,6 +186,7 @@ onBeforeUnmount(() => {
   letter-spacing: -0.02em;
 }
 .actions {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;

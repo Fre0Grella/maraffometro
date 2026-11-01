@@ -67,6 +67,21 @@ async function doLogout() {
       </RouterLink>
     </div>
 
+    <template v-if="me.groups.length">
+      <h2 class="section-title">{{ me.groups.length === 1 ? "La tua compagnia" : "Le tue compagnie" }}</h2>
+      <ul class="groups card">
+        <li v-for="g in me.groups" :key="g.id">
+          <RouterLink :to="`/c/${g.slug}`" class="group">
+            <span class="who">
+              <strong>{{ g.name }}</strong>
+              <small class="muted">{{ g.memberCount }} giocatori · invita, rinomina</small>
+            </span>
+            <span v-if="g.rating !== null" class="num rating">{{ g.rating }}</span>
+          </RouterLink>
+        </li>
+      </ul>
+    </template>
+
     <form class="form" @submit.prevent="save">
       <label class="field">
         Nome al tavolo
@@ -155,6 +170,30 @@ async function doLogout() {
 </template>
 
 <style scoped>
+.groups {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 4px;
+}
+.groups li + li {
+  border-top: 1px solid var(--line);
+}
+.group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px;
+  text-decoration: none;
+}
+.group .who {
+  display: grid;
+  min-width: 0;
+}
+.group .rating {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
 h1 {
   font-size: 2rem;
   margin: 8px 0 16px;

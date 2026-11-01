@@ -76,15 +76,16 @@ async function settle(db: D1Database, proposal: ProposalRow): Promise<ProposalRo
       db
         .prepare("UPDATE matches SET voided_at = ?, voided_by = ? WHERE id = ? AND voided_at IS NULL")
         .bind(now, proposal.proposed_by, proposal.match_id),
-      notify(db, voters, "match_deleted", proposal.match_id, null),
+      notify(db, voters, "match_deleted", { matchId: proposal.match_id }),
     ]);
-    await recomputeRatings(db);
+    const match = await getMatchRow(db, proposal.match_id);
+    await recomputeRatings(db, match!.group_id);
     return "approved";
   }
   if (no > votes.length - needed) {
     await db.batch([
       db.prepare("UPDATE deletion_proposals SET status = 'rejected', resolved_at = ? WHERE id = ?").bind(now, proposal.id),
-      notify(db, voters, "deletion_rejected", proposal.match_id, null),
+      notify(db, voters, "deletion_rejected", { matchId: proposal.match_id }),
     ]);
     return "rejected";
   }
@@ -126,7 +127,7 @@ export async function proposeDeletion(
       )
       .bind(proposal.id, proposal.created_at, JSON.stringify(ballots)),
   ];
-  if (others.length) stmts.push(notify(db, others, "deletion_proposed", matchId, proposerId));
+  if (others.length) stmts.push(notify(db, others, "deletion_proposed", { matchId, actorId: proposerId }));
   await db.batch(stmts);
   return { ok: true, status: await settle(db, proposal) };
 }

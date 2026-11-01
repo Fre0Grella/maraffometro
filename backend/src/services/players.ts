@@ -1,4 +1,4 @@
-import type { MeDTO, PlayerDTO } from "@maraffometro/shared";
+import type { MeDTO, MyGroupDTO, PlayerDTO } from "@maraffometro/shared";
 
 export interface PlayerRow {
   id: string;
@@ -28,8 +28,8 @@ export function toPlayerDTO(row: PlayerRow): PlayerDTO {
   };
 }
 
-export function toMeDTO(row: PlayerRow): MeDTO {
-  return { ...toPlayerDTO(row), email: row.email, pictureUrl: row.picture_url };
+export function toMeDTO(row: PlayerRow, groups: MyGroupDTO[]): MeDTO {
+  return { ...toPlayerDTO(row), email: row.email, pictureUrl: row.picture_url, groups };
 }
 
 export async function getPlayer(db: D1Database, id: string): Promise<PlayerRow | null> {
@@ -98,11 +98,6 @@ export function newClaimCode(): string {
 }
 
 /**
- * Folds a guest's history into the signed-in player who claims it, then
- * removes the guest. Refused if both sat in the same match, which would leave
- * one player in two seats.
- */
-/**
  * Erases a player's personal data at their request. The row stays, renamed
  * and unlinked from Google, because the matches the others played with them
  * still count; signing in again with Google starts a brand-new profile.
@@ -120,6 +115,12 @@ export async function deleteAccount(db: D1Database, playerId: string): Promise<v
     .run();
 }
 
+/**
+ * Folds a guest's history into the signed-in player who claims it, then
+ * removes the guest. Refused if both sat in the same match, which would leave
+ * one player in two seats. The guest's compagnie become the player's; their
+ * ratings there need a refit, which is the caller's job.
+ */
 export async function mergeGuestInto(db: D1Database, guestId: string, playerId: string): Promise<"ok" | "overlap"> {
   const overlap = await db
     .prepare(
@@ -136,6 +137,15 @@ export async function mergeGuestInto(db: D1Database, guestId: string, playerId: 
     db.prepare("UPDATE matches SET voided_by = ? WHERE voided_by = ?").bind(playerId, guestId),
     db.prepare("UPDATE players SET created_by = ? WHERE created_by = ?").bind(playerId, guestId),
     db.prepare("UPDATE rating_changes SET player_id = ? WHERE player_id = ?").bind(playerId, guestId),
+    // Already in one of the guest's compagnie: the player's own membership stands.
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO group_members (group_id, player_id, joined_at, removed_at)
+         SELECT group_id, ?, joined_at, removed_at FROM group_members WHERE player_id = ?`,
+      )
+      .bind(playerId, guestId),
+    db.prepare("UPDATE removal_proposals SET target_id = ? WHERE target_id = ?").bind(playerId, guestId),
+    db.prepare("UPDATE notifications SET target_id = ? WHERE target_id = ?").bind(playerId, guestId),
     db.prepare("DELETE FROM ratings WHERE player_id = ?").bind(guestId),
     db.prepare("DELETE FROM players WHERE id = ?").bind(guestId),
   ]);

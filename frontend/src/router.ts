@@ -33,6 +33,8 @@ export function createAppRouter(queryClient: QueryClient) {
       { path: "/matches", name: "matches", component: () => import("@/views/MatchesView.vue") },
       { path: "/matches/:id", name: "match", component: () => import("@/views/MatchView.vue"), props: true },
       { path: "/players/:id", name: "player", component: () => import("@/views/PlayerView.vue"), props: true },
+      // A compagnia's invite link: readable by anyone, it says who's inside only to members.
+      { path: "/c/:slug", name: "compagnia", component: () => import("@/views/CompagniaView.vue"), props: true },
       { path: "/new", name: "new", component: () => import("@/views/NewMatchView.vue"), meta: { auth: true } },
       { path: "/table", name: "live", component: () => import("@/views/LiveMatchView.vue"), meta: { auth: true } },
       { path: "/profile", name: "profile", component: () => import("@/views/ProfileView.vue"), meta: { auth: true } },

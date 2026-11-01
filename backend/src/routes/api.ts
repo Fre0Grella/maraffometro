@@ -1,10 +1,12 @@
 import { Hono, type Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { matchProblem, type ClaimCodeDTO, type MatchSubmitDTO } from "@maraffometro/shared";
+import { matchProblem, mostRecentGroup, type ClaimCodeDTO, type GroupRefDTO, type MatchSubmitDTO } from "@maraffometro/shared";
 import type { AppEnv } from "../env";
+import { isAdmin } from "./access";
 import { clearSession, requireAuth } from "./auth";
 import { fail } from "./errors";
+import groups from "./groups";
 import {
   CLAIM_CODE_DAYS,
   defaultLook,
@@ -17,20 +19,24 @@ import {
   type PlayerRow,
 } from "../services/players";
 import { getMatchDetail, getMatchRow, insertMatch, listMatches } from "../services/matches";
+import {
+  GROUP_NAME_MAX,
+  checkSeats,
+  createGroupStatements,
+  getGroup,
+  maySeat,
+  membership,
+  myGroups,
+  pickablePlayers,
+  sharedGroups,
+  toGroupRef,
+} from "../services/groups";
 import { castVote, proposeDeletion } from "../services/deletions";
 import { listNotifications, markRead } from "../services/notifications";
 import { leaderboard, recomputeRatings } from "../services/ratings";
 import { playerStats } from "../services/stats";
 
 const api = new Hono<AppEnv>();
-
-/** Whether the caller is one of the admins named in ADMIN_EMAILS. */
-async function isAdmin(c: Context<AppEnv>): Promise<boolean> {
-  if (!c.var.playerId || !c.env.ADMIN_EMAILS) return false;
-  const me = await getPlayer(c.env.db, c.var.playerId);
-  const admins = c.env.ADMIN_EMAILS.split(",").map((e) => e.trim().toLowerCase());
-  return !!me?.email && admins.includes(me.email.toLowerCase());
-}
 
 /** Turns a zod failure into the same `{ error, message }` shape every other refusal has. */
 const invalid = (
@@ -51,7 +57,7 @@ api.get("/me", requireAuth, async (c) => {
     clearSession(c);
     return fail(c, "unauthenticated");
   }
-  return c.json(toMeDTO(me));
+  return c.json(toMeDTO(me, await myGroups(c.env.db, me.id)));
 });
 
 api.delete("/session", (c) => {
@@ -79,7 +85,8 @@ api.put("/me", requireAuth, zValidator("json", profileSchema, invalid), async (c
     .prepare("UPDATE players SET name = ?, emoji = ?, color = ?, motto = ? WHERE id = ?")
     .bind(p.name, p.emoji, p.color, p.motto, c.var.playerId)
     .run();
-  return c.json(toMeDTO((await getPlayer(c.env.db, c.var.playerId!))!));
+  const me = (await getPlayer(c.env.db, c.var.playerId!))!;
+  return c.json(toMeDTO(me, await myGroups(c.env.db, me.id)));
 });
 
 /** Claims a guest profile with the code a friend generated for it. */
@@ -100,17 +107,16 @@ api.post(
     if (outcome === "overlap") {
       return fail(c, "claim_overlap");
     }
-    await recomputeRatings(c.env.db);
+    // The guest's results now carry the player's id, in every compagnia they were in.
+    for (const g of await myGroups(c.env.db, c.var.playerId!)) await recomputeRatings(c.env.db, g.id);
     return c.json({ claimed: toPlayerDTO(guest) });
   },
 );
 
 // ── Players ────────────────────────────────────────────────────────────────
 
-api.get("/players", async (c) => {
-  const { results } = await c.env.db.prepare("SELECT * FROM players WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE").all<PlayerRow>();
-  return c.json(results.map(toPlayerDTO));
-});
+/** Who the caller can seat: the people of their compagnie, and their own new guests. */
+api.get("/players", requireAuth, async (c) => c.json(await pickablePlayers(c.env.db, c.var.playerId!)));
 
 api.post(
   "/players/guests",
@@ -128,10 +134,32 @@ api.post(
   },
 );
 
+/**
+ * `?group=<id>`: the player's numbers in one of their compagnie, for anyone
+ * who has its link. `all`: over every compagnia the caller shares with the
+ * player, so one link doesn't show where else the player plays. Otherwise it
+ * falls back to the only compagnia they share, or to all of them.
+ */
 api.get("/players/:id/stats", async (c) => {
   const player = await getPlayer(c.env.db, c.req.param("id"));
   if (!player) return fail(c, "player_not_found");
-  return c.json(await playerStats(c.env.db, player));
+  const viewer = c.var.playerId;
+  const shared = viewer ? (await sharedGroups(c.env.db, viewer, player.id, await isAdmin(c))).map(toGroupRef) : [];
+  const groupId = c.req.query("group");
+  const theirs = groupId && groupId !== "all" ? await getGroup(c.env.db, groupId) : null;
+  if (theirs && (await membership(c.env.db, theirs.id, player.id)) !== "none") {
+    const ref = toGroupRef(theirs);
+    const selector = shared.some((g) => g.id === ref.id) ? shared : [ref, ...shared];
+    return c.json(await playerStats(c.env.db, player, { id: ref.id, groups: [ref] }, selector));
+  }
+  if (!shared.length) return fail(c, "player_not_found");
+  const asked = shared.find((g) => g.id === groupId);
+  const scope: { id: string; groups: GroupRefDTO[] } = asked
+    ? { id: asked.id, groups: [asked] }
+    : shared.length === 1
+      ? { id: shared[0]!.id, groups: shared }
+      : { id: "all", groups: shared };
+  return c.json(await playerStats(c.env.db, player, scope, shared));
 });
 
 /**
@@ -164,7 +192,21 @@ api.post("/players/:id/claim-code", requireAuth, async (c) => {
 
 // ── Leaderboard ────────────────────────────────────────────────────────────
 
-api.get("/leaderboard", async (c) => c.json(await leaderboard(c.env.db)));
+/**
+ * The compagnia in `?group=`. Anyone with its link may read it. Without one
+ * (an app from before compagnie), the caller's most recent compagnia.
+ */
+async function groupParam(c: Context<AppEnv>): Promise<string | null> {
+  const groupId = c.req.query("group");
+  if (groupId) return (await getGroup(c.env.db, groupId)) ? groupId : null;
+  return c.var.playerId ? (mostRecentGroup(await myGroups(c.env.db, c.var.playerId))?.id ?? null) : null;
+}
+
+api.get("/leaderboard", async (c) => {
+  const groupId = await groupParam(c);
+  if (!groupId) return fail(c, "group_not_found");
+  return c.json(await leaderboard(c.env.db, groupId));
+});
 
 // ── Matches ────────────────────────────────────────────────────────────────
 
@@ -182,12 +224,17 @@ const matchSchema = z.object({
     .array(z.object({ target: z.union([z.literal(31), z.literal(41), z.literal(51)]), hands: z.array(handSchema).max(60) }))
     .min(1)
     .max(9),
+  groupId: z.string().optional(),
+  newGroup: z.string().trim().min(1).max(GROUP_NAME_MAX).optional(),
 });
 
 api.get("/matches", async (c) => {
+  const groupId = await groupParam(c);
+  if (!groupId) return fail(c, "group_not_found");
   const limit = Math.min(50, Math.max(1, Number(c.req.query("limit")) || 20));
   return c.json(
     await listMatches(c.env.db, {
+      groupIds: [groupId],
       limit,
       playerId: c.req.query("player") || undefined,
       before: c.req.query("before") || undefined,
@@ -196,9 +243,9 @@ api.get("/matches", async (c) => {
 });
 
 api.get("/matches/:id", async (c) => {
-  const match = await getMatchDetail(c.env.db, c.req.param("id"), c.var.playerId, await isAdmin(c));
-  if (!match) return fail(c, "match_not_found");
-  return c.json(match);
+  const m = await getMatchRow(c.env.db, c.req.param("id"));
+  if (!m) return fail(c, "match_not_found");
+  return c.json(await getMatchDetail(c.env.db, m, c.var.playerId, await isAdmin(c)));
 });
 
 api.post("/matches", requireAuth, zValidator("json", matchSchema, invalid), async (c) => {
@@ -224,15 +271,36 @@ api.post("/matches", requireAuth, zValidator("json", matchSchema, invalid), asyn
   const problem = matchProblem(match);
   if (problem) return fail(c, "invalid_match", problem);
 
-  const { results: known } = await c.env.db
-    .prepare(`SELECT id FROM players WHERE id IN (?, ?, ?, ?)`)
-    .bind(...match.seats)
-    .all<{ id: string }>();
-  if (known.length !== 4) return fail(c, "unknown_player");
+  // Which compagnia: a new one, the one asked for, or (an app from before
+  // compagnie) the recorder's most recent, or a first one of their own.
+  const db = c.env.db;
+  let groupId: string;
+  let create: D1PreparedStatement[] = [];
+  if (match.newGroup || match.groupId === undefined) {
+    const recent = match.newGroup ? null : mostRecentGroup(await myGroups(db, me));
+    if (recent) {
+      groupId = recent.id;
+    } else {
+      const name = match.newGroup ?? `Compagnia di ${(await getPlayer(db, me))!.name}`.slice(0, GROUP_NAME_MAX);
+      const created = createGroupStatements(db, name, me);
+      groupId = created.group.id;
+      create = created.statements;
+    }
+  } else {
+    groupId = match.groupId;
+    const mine = await membership(db, groupId, me);
+    if (mine === "removed") return fail(c, "removed_from_group");
+    if (mine === "none") return fail(c, "not_a_member");
+  }
 
-  await insertMatch(c.env.db, match, me);
-  await recomputeRatings(c.env.db, { id: match.id, players: [...match.seats] });
-  return c.json({ id: match.id, duplicate: false }, 201);
+  const seated = await checkSeats(db, match.seats, me, create.length ? null : groupId);
+  if (seated.length !== 4) return fail(c, "unknown_player");
+  if (seated.some((p) => p.removed_here)) return fail(c, "player_removed");
+  if (!seated.every((p) => maySeat(p, me))) return fail(c, "seat_forbidden");
+
+  await insertMatch(db, match, me, groupId, create);
+  await recomputeRatings(db, groupId, { id: match.id, players: [...match.seats] });
+  return c.json({ id: match.id, duplicate: false, groupId }, 201);
 });
 
 /**
@@ -267,9 +335,13 @@ api.post("/matches/:id/void", requireAuth, async (c) => {
     .prepare("UPDATE matches SET voided_at = ?, voided_by = ? WHERE id = ?")
     .bind(new Date().toISOString(), c.var.playerId, m.id)
     .run();
-  await recomputeRatings(c.env.db);
+  await recomputeRatings(c.env.db, m.group_id);
   return c.json({ ok: true });
 });
+
+// ── Compagnie ──────────────────────────────────────────────────────────────
+
+api.route("/groups", groups);
 
 // ── Notifications ──────────────────────────────────────────────────────────
 

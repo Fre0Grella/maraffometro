@@ -27,7 +27,13 @@ interface LiveState {
    * holds the four of denari yet: that player leads, so it has to be asked.
    */
   awaitingFirstMano: boolean;
+  /** The compagnia it goes in, or the name of the one it starts. Absent in a match begun before compagnie. */
+  groupId?: string;
+  newGroup?: string;
 }
+
+/** Where a match goes: an existing compagnia, or a new one by name. */
+export type MatchGroup = { groupId: string } | { newGroup: string };
 
 function load(): LiveState | null {
   try {
@@ -67,7 +73,7 @@ export const useLiveMatch = defineStore("live", () => {
   const setOver = computed(() => currentResult.value?.winner != null);
   const handCount = computed(() => state.value?.sets.reduce((n, s) => n + s.hands.length, 0) ?? 0);
 
-  function start(seats: LiveState["seats"], target: SetTarget) {
+  function start(seats: LiveState["seats"], target: SetTarget, group?: MatchGroup) {
     state.value = {
       id: crypto.randomUUID(),
       playedAt: new Date().toISOString(),
@@ -75,6 +81,7 @@ export const useLiveMatch = defineStore("live", () => {
       sets: [{ target, hands: [] }],
       manoSeat: 0,
       awaitingFirstMano: true,
+      ...group,
     };
   }
 
@@ -133,6 +140,7 @@ export const useLiveMatch = defineStore("live", () => {
       playedAt: s.playedAt,
       seats: s.seats.map((p) => p.id) as MatchSubmitDTO["seats"],
       sets: s.sets.filter((set) => set.hands.length > 0).map((set) => ({ target: set.target, hands: set.hands })),
+      ...(s.newGroup ? { newGroup: s.newGroup } : s.groupId ? { groupId: s.groupId } : {}),
     };
   }
 

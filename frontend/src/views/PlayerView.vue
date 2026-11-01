@@ -1,14 +1,26 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import type { PartnerStatDTO } from "@maraffometro/shared";
 import { useClaimCode, useMe, usePlayerStats } from "@/api/queries";
+import { useCurrentGroup } from "@/composables/group";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
 import PlayerChip from "@/components/PlayerChip.vue";
 import MatchCard from "@/components/MatchCard.vue";
 import FormDots from "@/components/FormDots.vue";
 
 const props = defineProps<{ id: string }>();
-const { data: stats, isLoading, error } = usePlayerStats(() => props.id);
+// Opens on the compagnia being looked at; the server falls back to what the
+// viewer and the player share, and says which scope it used.
+const { current } = useCurrentGroup();
+const scope = ref(current.value?.id ?? "all");
+watch(
+  () => props.id,
+  () => (scope.value = current.value?.id ?? "all"),
+);
+const { data: stats, isLoading, error } = usePlayerStats(
+  () => props.id,
+  () => scope.value,
+);
 const { data: me } = useMe();
 const claimCode = useClaimCode();
 
@@ -34,7 +46,24 @@ const partnerLine = (p: PartnerStatDTO) => `${p.setsWon} su ${p.sets} set · ${p
         </div>
       </header>
 
-      <section class="rating card">
+      <div v-if="stats.groups.length > 1" class="scopes" role="radiogroup" aria-label="Compagnia">
+        <button
+          v-for="g in [...stats.groups, { id: 'all', name: 'Tutte' }]"
+          :key="g.id"
+          role="radio"
+          :aria-checked="stats.scope === g.id"
+          class="scope"
+          :class="{ on: stats.scope === g.id }"
+          @click="scope = g.id"
+        >
+          {{ g.name }}
+        </button>
+      </div>
+
+      <section v-if="stats.scope === 'all'" class="rating card">
+        <p class="muted">Statistiche di tutte le compagnie insieme. Il punteggio vale dentro ogni compagnia: sceglila sopra.</p>
+      </section>
+      <section v-else class="rating card">
         <template v-if="stats.leaderboard">
           <div>
             <span class="label">Punteggio</span>
@@ -169,6 +198,27 @@ h1 {
 .guest {
   margin: 4px 0 0;
   font-size: 0.85rem;
+}
+.scopes {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin: 0 0 12px;
+  padding-bottom: 2px;
+}
+.scope {
+  flex: none;
+  padding: 6px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-weight: 700;
+  cursor: pointer;
+}
+.scope.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
 }
 .label {
   display: block;

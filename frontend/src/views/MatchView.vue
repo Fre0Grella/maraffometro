@@ -1,13 +1,25 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { handScore, teamOfSeat, type Team } from "@maraffometro/shared";
 import { useMatch } from "@/api/queries";
+import { useCurrentGroup } from "@/composables/group";
 import PlayerChip from "@/components/PlayerChip.vue";
 import DeletionPanel from "@/components/DeletionPanel.vue";
 
 const props = defineProps<{ id: string }>();
 const { data: match, isLoading, error } = useMatch(() => props.id);
 const openSet = ref<number | null>(null);
+
+// Looking at a match means looking at its compagnia: "← Partite" and the
+// leaderboard follow, and a match just sent lands you on the one it changed.
+const { groups, select } = useCurrentGroup();
+watch(
+  () => match.value?.group.id,
+  (id) => {
+    if (id && groups.value.some((g) => g.id === id)) select(id);
+  },
+  { immediate: true },
+);
 
 const teams = computed(() =>
   match.value
@@ -35,7 +47,9 @@ const when = computed(() =>
     <p v-else-if="error" class="error">{{ error.message }}</p>
 
     <template v-else-if="match">
-      <p class="when muted">{{ when }}</p>
+      <p class="when muted">
+        <template v-if="groups.length > 1"><RouterLink :to="`/c/${match.group.slug}`">{{ match.group.name }}</RouterLink> · </template>{{ when }}
+      </p>
       <p v-if="match.voided" class="voided">
         Partita eliminata<template v-if="match.deletion?.status === 'approved'"> dalla maggioranza dei giocatori</template>:
         non conta per classifica e statistiche.

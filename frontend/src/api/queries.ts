@@ -2,14 +2,17 @@ import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import type {
   ClaimCodeDTO,
+  GroupDetailDTO,
   LeaderboardEntryDTO,
   MatchDetailDTO,
   MatchSummaryDTO,
   MeDTO,
   NotificationsDTO,
+  PickablePlayerDTO,
   PlayerDTO,
   PlayerStatsDTO,
   PlayerUpdateDTO,
+  Vote,
 } from "@maraffometro/shared";
 import { api, ApiError } from "./client";
 import { clearApiCache } from "@/composables/pwa";
@@ -17,10 +20,11 @@ import { clearApiCache } from "@/composables/pwa";
 export const keys = {
   me: ["me"] as const,
   players: ["players"] as const,
-  leaderboard: ["leaderboard"] as const,
-  matches: (player?: string) => ["matches", player ?? "all"] as const,
+  leaderboard: (group: string) => ["leaderboard", group] as const,
+  matches: (group: string, player?: string) => ["matches", group, player ?? "all"] as const,
   match: (id: string) => ["match", id] as const,
-  stats: (id: string) => ["stats", id] as const,
+  stats: (id: string, scope: string) => ["stats", id, scope] as const,
+  group: (slug: string) => ["group", slug] as const,
   notifications: ["notifications"] as const,
 };
 
@@ -40,21 +44,25 @@ export function useMe() {
   });
 }
 
+/** Who the signed-in player can seat, with the compagnie each shares with them. */
 export function usePlayers() {
-  return useQuery({ queryKey: keys.players, queryFn: () => api<PlayerDTO[]>("/players") });
+  return useQuery({ queryKey: keys.players, queryFn: () => api<PickablePlayerDTO[]>("/players") });
 }
 
-export function useLeaderboard() {
-  return useQuery({ queryKey: keys.leaderboard, queryFn: () => api<LeaderboardEntryDTO[]>("/leaderboard") });
-}
-
-export function useMatches(player?: MaybeRefOrGetter<string | undefined>, limit = 20) {
+/** A compagnia's leaderboard; idle until there is a compagnia to show. */
+export function useLeaderboard(group: MaybeRefOrGetter<string | undefined>) {
   return useQuery({
-    queryKey: computed(() => keys.matches(toValue(player))),
-    queryFn: () => {
-      const p = toValue(player);
-      return api<MatchSummaryDTO[]>(`/matches?limit=${limit}${p ? `&player=${p}` : ""}`);
-    },
+    queryKey: computed(() => keys.leaderboard(toValue(group) ?? "")),
+    queryFn: () => api<LeaderboardEntryDTO[]>(`/leaderboard?group=${toValue(group)}`),
+    enabled: computed(() => !!toValue(group)),
+  });
+}
+
+export function useMatches(group: MaybeRefOrGetter<string | undefined>, limit = 20) {
+  return useQuery({
+    queryKey: computed(() => keys.matches(toValue(group) ?? "")),
+    queryFn: () => api<MatchSummaryDTO[]>(`/matches?group=${toValue(group)}&limit=${limit}`),
+    enabled: computed(() => !!toValue(group)),
   });
 }
 
@@ -65,16 +73,22 @@ export function useMatch(id: MaybeRefOrGetter<string>) {
   });
 }
 
-export function usePlayerStats(id: MaybeRefOrGetter<string>) {
+/** `scope`: a compagnia id, or "all". The answer says which scope it really used. */
+export function usePlayerStats(id: MaybeRefOrGetter<string>, scope: MaybeRefOrGetter<string>) {
   return useQuery({
-    queryKey: computed(() => keys.stats(toValue(id))),
-    queryFn: () => api<PlayerStatsDTO>(`/players/${toValue(id)}/stats`),
+    queryKey: computed(() => keys.stats(toValue(id), toValue(scope))),
+    queryFn: () => api<PlayerStatsDTO>(`/players/${toValue(id)}/stats?group=${toValue(scope)}`),
   });
 }
 
-/** Whatever a recorded or voided match changes. */
+/**
+ * Whatever a recorded or voided match changes. The player's compagnie too:
+ * a first match can start one, and seating someone makes them a member.
+ */
 export function invalidateResults(qc: ReturnType<typeof useQueryClient>) {
-  for (const key of [["leaderboard"], ["matches"], ["match"], ["stats"]]) qc.invalidateQueries({ queryKey: key });
+  for (const key of [["leaderboard"], ["matches"], ["match"], ["stats"], ["group"], keys.me, keys.players]) {
+    qc.invalidateQueries({ queryKey: key });
+  }
 }
 
 export function useUpdateProfile() {
@@ -107,12 +121,63 @@ export function useClaim() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (code: string) => api<{ claimed: PlayerDTO }>("/me/claim", { method: "POST", body: { code } }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: keys.players });
+    onSuccess: () => invalidateResults(qc),
+  });
+}
+
+// ── Compagnie ──────────────────────────────────────────────────────────────
+
+/** The invite link's page; for anyone, members see more. */
+export function useGroup(slug: MaybeRefOrGetter<string>) {
+  return useQuery({
+    queryKey: computed(() => keys.group(toValue(slug))),
+    queryFn: () => api<GroupDetailDTO>(`/groups/${toValue(slug)}`),
+  });
+}
+
+/** The compagnia page after a change: stored as the answer, and everything it affects refreshed. */
+function useGroupMutation<A, R extends GroupDetailDTO | { status: string }>(fn: (args: A) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data: R) => {
+      if ("slug" in data) qc.setQueryData(keys.group(data.slug), data);
       invalidateResults(qc);
+      qc.invalidateQueries({ queryKey: keys.notifications });
     },
   });
 }
+
+export function useJoinGroup() {
+  return useGroupMutation((slug: string) => api<GroupDetailDTO>(`/groups/${slug}/join`, { method: "POST" }));
+}
+
+export function useRenameGroup() {
+  return useGroupMutation(({ slug, name }: { slug: string; name: string }) =>
+    api<GroupDetailDTO>(`/groups/${slug}`, { method: "PUT", body: { name } }),
+  );
+}
+
+export function useProposeRemoval() {
+  return useGroupMutation(({ slug, playerId }: { slug: string; playerId: string }) =>
+    api<{ status: string }>(`/groups/${slug}/removals`, { method: "POST", body: { playerId } }),
+  );
+}
+
+export function useVoteRemoval() {
+  return useGroupMutation(({ slug, id, vote }: { slug: string; id: string; vote: Vote }) =>
+    api<{ status: string }>(`/groups/${slug}/removals/${id}/vote`, { method: "POST", body: { vote } }),
+  );
+}
+
+/** Site admins only: removes a member without a vote. */
+export function useAdminRemove() {
+  return useGroupMutation(({ slug, playerId }: { slug: string; playerId: string }) =>
+    api<GroupDetailDTO>(`/groups/${slug}/members/${playerId}/remove`, { method: "POST" }),
+  );
+}
+
+// ── Notifications ──────────────────────────────────────────────────────────
 
 /**
  * The bell. A plain GET, polled every minute and whenever the app comes back

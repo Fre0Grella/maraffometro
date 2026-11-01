@@ -2,12 +2,13 @@
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import type { NotificationDTO } from "@maraffometro/shared";
-import { useMarkNotificationsRead, useNotifications } from "@/api/queries";
+import { useMarkNotificationsRead, useMe, useNotifications } from "@/api/queries";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
 
 const router = useRouter();
 const { data, isLoading, error } = useNotifications(true);
 const markRead = useMarkNotificationsRead();
+const { data: me } = useMe();
 const items = computed(() => data.value?.items ?? []);
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
@@ -23,7 +24,17 @@ function ago(iso: string): string {
 
 function text(n: NotificationDTO): string {
   const match = n.match ? `la partita di ${day(n.match.playedAt)}` : "una partita";
+  const group = n.group ? `«${n.group.name}»` : "la compagnia";
+  const target = n.target?.id === me.value?.id ? "te" : (n.target?.name ?? "un giocatore");
   switch (n.type) {
+    case "group_renamed":
+      return `${n.actor?.name ?? "Qualcuno"} ha rinominato la compagnia in ${group}.`;
+    case "removal_proposed":
+      return `${n.actor?.name ?? "Qualcuno"} propone di rimuovere ${target} da ${group}. Tocca per votare.`;
+    case "member_removed":
+      return target === "te" ? `Sei stato rimosso da ${group}.` : `La maggioranza ha votato sì: ${target} è fuori da ${group}.`;
+    case "removal_rejected":
+      return `La proposta di rimuovere ${target} da ${group} è stata respinta.`;
     case "deletion_proposed":
       return `${n.actor?.name ?? "Qualcuno"} propone di eliminare ${match}. Tocca per votare.`;
     case "match_deleted":
@@ -36,6 +47,7 @@ function text(n: NotificationDTO): string {
 function open(n: NotificationDTO) {
   if (!n.read) markRead.mutate([n.id]);
   if (n.match) router.push(`/matches/${n.match.id}`);
+  else if (n.group && n.type !== "member_removed") router.push(`/c/${n.group.slug}`);
 }
 </script>
 
@@ -56,14 +68,14 @@ function open(n: NotificationDTO) {
     <p v-if="isLoading" class="muted">Carico…</p>
     <p v-else-if="error" class="error">{{ error.message }}</p>
     <section v-else-if="!items.length" class="empty card">
-      <p class="muted">Nessuna notifica. Qui arrivano le proposte di eliminare una partita in cui hai giocato.</p>
+      <p class="muted">Nessuna notifica. Qui arrivano le votazioni sulle tue partite e sulle tue compagnie.</p>
     </section>
 
     <ul v-else class="list">
       <li v-for="n in items" :key="n.id">
         <button class="item card" :class="{ unread: !n.read }" @click="open(n)">
           <PlayerAvatar v-if="n.actor" :player="n.actor" :size="36" />
-          <span v-else class="icon" aria-hidden="true">{{ n.type === "match_deleted" ? "🗑️" : "✋" }}</span>
+          <span v-else class="icon" aria-hidden="true">{{ n.type === "match_deleted" || n.type === "member_removed" ? "🗑️" : "✋" }}</span>
           <span class="body">
             <span class="text">{{ text(n) }}</span>
             <span class="when muted">{{ ago(n.createdAt) }}</span>

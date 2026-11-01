@@ -2,12 +2,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   handFromManoPoints,
   nextManoSeat,
+  type GroupDetailDTO,
+  type GroupRefDTO,
   type Hand,
   type LeaderboardEntryDTO,
   type MatchDetailDTO,
   type MatchSubmitDTO,
+  type MatchSummaryDTO,
   type MeDTO,
   type NotificationsDTO,
+  type PickablePlayerDTO,
   type PlayerDTO,
   type PlayerStatsDTO,
   type Seat,
@@ -22,12 +26,20 @@ beforeEach(() => {
   env = { db: createTestD1(), JWT_SECRET: "test-secret", FRONTEND_URL: "http://localhost:5173", ENVIRONMENT: "local" };
 });
 
-async function login(name: string): Promise<{ cookie: string; me: MeDTO }> {
+interface Session {
+  cookie: string;
+  me: MeDTO;
+}
+
+async function login(name: string): Promise<Session> {
   const res = await app.request(`/auth/dev?name=${name}`, {}, env);
   expect(res.status).toBe(302);
   const cookie = res.headers.get("set-cookie")!.split(";")[0]!;
-  const me = (await (await app.request("/api/v1/me", { headers: { cookie } }, env)).json()) as MeDTO;
-  return { cookie, me };
+  return { cookie, me: await me(cookie) };
+}
+
+async function me(cookie: string): Promise<MeDTO> {
+  return (await (await app.request("/api/v1/me", { headers: { cookie } }, env)).json()) as MeDTO;
 }
 
 function call(method: string, path: string, cookie?: string, body?: unknown) {
@@ -42,11 +54,36 @@ function call(method: string, path: string, cookie?: string, body?: unknown) {
   );
 }
 
+async function json<T>(res: Response | Promise<Response>): Promise<T> {
+  return (await (await res).json()) as T;
+}
+
 async function guest(cookie: string, name: string): Promise<PlayerDTO> {
   const res = await call("POST", "/players/guests", cookie, { name });
   expect(res.status).toBe(201);
   return (await res.json()) as PlayerDTO;
 }
+
+/** The caller's only (or named) compagnia. */
+async function groupOf(cookie: string, name?: string): Promise<string> {
+  const groups = (await me(cookie)).groups;
+  const g = name ? groups.find((x) => x.name === name) : groups[0];
+  expect(g).toBeDefined();
+  return g!.id;
+}
+
+/** A compagnia created by `owner`, joined by everyone else through the link. */
+async function compagnia(name: string, owner: Session, others: Session[] = []): Promise<GroupRefDTO> {
+  const g = await json<GroupRefDTO>(call("POST", "/groups", owner.cookie, { name }));
+  for (const o of others) expect((await call("POST", `/groups/${g.slug}/join`, o.cookie)).status).toBe(200);
+  return g;
+}
+
+const board = (cookie: string, groupId: string) => json<LeaderboardEntryDTO[]>(call("GET", `/leaderboard?group=${groupId}`, cookie));
+const stats = (cookie: string, playerId: string, group = "") =>
+  json<PlayerStatsDTO>(call("GET", `/players/${playerId}/stats${group ? `?group=${group}` : ""}`, cookie));
+const detail = (cookie: string, id: string) => json<MatchDetailDTO>(call("GET", `/matches/${id}`, cookie));
+const bell = (cookie: string) => json<NotificationsDTO>(call("GET", "/notifications", cookie));
 
 /**
  * A set the given team wins taking 8 of the 11 every hand. Its first hand di
@@ -70,13 +107,18 @@ function setWonBy(team: 0 | 1, target: 31 | 41 | 51, firstMano: Seat = 0): { tar
 
 let clock = Date.parse("2026-10-01T12:00:00Z");
 
-function match(seats: string[], sets: ReturnType<typeof setWonBy>[]): MatchSubmitDTO {
+function match(
+  seats: string[],
+  sets: ReturnType<typeof setWonBy>[],
+  where: { groupId?: string; newGroup?: string } = {},
+): MatchSubmitDTO {
   clock += 3_600_000; // one match an hour, so "most recent" is well defined
   return {
     id: crypto.randomUUID(),
     playedAt: new Date(clock).toISOString(),
     seats: seats as MatchSubmitDTO["seats"],
     sets,
+    ...where,
   };
 }
 
@@ -92,23 +134,23 @@ describe("recording a match", () => {
     expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ id: m.id, duplicate: true });
 
-    const board = (await (await call("GET", "/leaderboard")).json()) as LeaderboardEntryDTO[];
-    expect(board).toHaveLength(4);
-    const mine = board.find((e) => e.player.id === me.id)!;
+    const entries = await board(cookie, await groupOf(cookie));
+    expect(entries).toHaveLength(4);
+    const mine = entries.find((e) => e.player.id === me.id)!;
     expect(mine.rating).toBeGreaterThan(1500);
     expect(mine.provisional).toBe(true);
     // Ranked from the first set, provisional or not.
-    expect(board.map((e) => e.rank)).toEqual([1, 2, 3, 4]);
+    expect(entries.map((e) => e.rank)).toEqual([1, 2, 3, 4]);
     expect(mine.rank).toBeLessThanOrEqual(2);
     expect(mine.matchesWon).toBe(1);
     expect(mine.setsWon).toBe(2);
 
-    const detail = (await (await call("GET", `/matches/${m.id}`, cookie)).json()) as MatchDetailDTO;
-    expect(detail.setsWon).toEqual([2, 1]);
-    expect(detail.winner).toBe(0);
-    expect(detail.hands).toHaveLength(3);
-    expect(detail.ratingChanges).toHaveLength(4);
-    expect(detail.canProposeDeletion).toBe(true);
+    const d = await detail(cookie, m.id);
+    expect(d.setsWon).toEqual([2, 1]);
+    expect(d.winner).toBe(0);
+    expect(d.hands).toHaveLength(3);
+    expect(d.ratingChanges).toHaveLength(4);
+    expect(d.canProposeDeletion).toBe(true);
   });
 
   it("computes the player's stats", async () => {
@@ -118,20 +160,20 @@ describe("recording a match", () => {
     await call("POST", "/matches", cookie, match([me.id, g2.id, g3.id, g1.id], [setWonBy(1, 31), setWonBy(1, 31)]));
     await call("POST", "/matches", cookie, match([me.id, g1.id, g3.id, g2.id], [setWonBy(0, 31), setWonBy(1, 31)]));
 
-    const stats = (await (await call("GET", `/players/${me.id}/stats`)).json()) as PlayerStatsDTO;
-    expect(stats.matchesPlayed).toBe(3);
-    expect(stats.matchesWon).toBe(1);
-    expect(stats.matchesDrawn).toBe(1);
-    expect(stats.setsPlayed).toBe(6);
-    expect(stats.setsWon).toBe(3);
+    const s = await stats(cookie, me.id);
+    expect(s.matchesPlayed).toBe(3);
+    expect(s.matchesWon).toBe(1);
+    expect(s.matchesDrawn).toBe(1);
+    expect(s.setsPlayed).toBe(6);
+    expect(s.setsWon).toBe(3);
     // Seat 0 holds the maraffa in each set team A wins: three of them.
-    expect(stats.maraffas).toBe(3);
-    expect(stats.maraffasAgainst).toBe(3);
+    expect(s.maraffas).toBe(3);
+    expect(s.maraffasAgainst).toBe(3);
     // Bea partnered Marco in the 2–0 win: the most sets won together.
-    expect(stats.bestPartner?.player.name).toBe("Bea");
-    expect(stats.form).toEqual(["D", "L", "W"]);
-    expect(stats.avgPointsMano).not.toBeNull();
-    expect(stats.avgPointsMano! + stats.avgPointsFuoriMano!).toBeGreaterThan(0);
+    expect(s.bestPartner?.player.name).toBe("Bea");
+    expect(s.form).toEqual(["D", "L", "W"]);
+    expect(s.avgPointsMano).not.toBeNull();
+    expect(s.avgPointsMano! + s.avgPointsFuoriMano!).toBeGreaterThan(0);
   });
 
   it("counts 11-0 and 14-0 hands and finds the best set won", async () => {
@@ -150,13 +192,13 @@ describe("recording a match", () => {
     const m = match([me.id, ...gs.map((g) => g.id)], [whitewash, lost, close]);
     expect((await call("POST", "/matches", cookie, m)).status).toBe(201);
 
-    const stats = (await (await call("GET", `/players/${me.id}/stats`)).json()) as PlayerStatsDTO;
-    expect(stats.fourteenZero).toBe(1);
-    expect(stats.elevenZero).toBe(2);
-    expect(stats.bestSet).toMatchObject({ matchId: m.id, score: [36, 0], margin: 36, target: 31 });
+    const s = await stats(cookie, me.id);
+    expect(s.fourteenZero).toBe(1);
+    expect(s.elevenZero).toBe(2);
+    expect(s.bestSet).toMatchObject({ matchId: m.id, score: [36, 0], margin: 36, target: 31 });
 
     // From the other side of the table, the two 11-0 in set 2 are theirs and the best set is 33–8.
-    const theirs = (await (await call("GET", `/players/${gs[0]!.id}/stats`)).json()) as PlayerStatsDTO;
+    const theirs = await stats(cookie, gs[0]!.id);
     expect(theirs.elevenZero).toBe(2);
     expect(theirs.fourteenZero).toBe(0);
     expect(theirs.bestSet).toMatchObject({ score: [33, 8], margin: 25 });
@@ -164,12 +206,13 @@ describe("recording a match", () => {
 
   it("saves a long best-of-three within D1's 50 queries per request", async () => {
     const { cookie, me } = await login("Marco");
-    const gs = [];
+    const gs: PlayerDTO[] = [];
     for (let i = 0; i < 20; i++) gs.push(await guest(cookie, `G${i}`)); // a bigger group to rate
     for (let i = 0; i < 6; i++) {
       await call("POST", "/matches", cookie, match([me.id, gs[i]!.id, gs[i + 6]!.id, gs[i + 12]!.id], [setWonBy(0, 31)]));
     }
-    const long = match([me.id, gs[0]!.id, gs[1]!.id, gs[2]!.id], [setWonBy(0, 51), setWonBy(1, 51), setWonBy(0, 51)]);
+    const groupId = await groupOf(cookie);
+    const long = match([me.id, gs[0]!.id, gs[1]!.id, gs[2]!.id], [setWonBy(0, 51), setWonBy(1, 51), setWonBy(0, 51)], { groupId });
     queryCount.value = 0;
     expect((await call("POST", "/matches", cookie, long)).status).toBe(201);
     expect(queryCount.value).toBeLessThan(20);
@@ -202,7 +245,8 @@ describe("recording a match", () => {
     const gs = [await guest(cookie, "A"), await guest(cookie, "B"), await guest(cookie, "C")];
     const m = match([me.id, ...gs.map((g) => g.id)], [setWonBy(0, 31)]);
     await call("POST", "/matches", cookie, m);
-    expect(((await (await call("GET", "/leaderboard")).json()) as unknown[]).length).toBe(4);
+    const groupId = await groupOf(cookie);
+    expect(await board(cookie, groupId)).toHaveLength(4);
 
     const { cookie: stranger } = await login("Intruso");
     expect((await call("POST", `/matches/${m.id}/deletion`, stranger)).status).toBe(403);
@@ -211,22 +255,23 @@ describe("recording a match", () => {
 
     const res = await call("POST", `/matches/${m.id}/deletion`, cookie);
     expect(await res.json()).toEqual({ status: "approved" });
-    expect(((await (await call("GET", "/leaderboard")).json()) as unknown[]).length).toBe(0);
+    expect(await board(cookie, groupId)).toHaveLength(0);
   });
 });
 
 describe("deleting a match by vote", () => {
-  /** Four registered players around one table, and a recorded match. */
+  /** Four registered players of one compagnia around one table, and a recorded match. */
   async function table() {
     const players = [await login("Marco"), await login("Nico"), await login("Ale"), await login("Bea")];
-    const m = match(players.map((p) => p.me.id), [setWonBy(0, 31)]);
+    const g = await compagnia("Poli", players[0]!, players.slice(1));
+    const m = match(
+      players.map((p) => p.me.id),
+      [setWonBy(0, 31)],
+      { groupId: g.id },
+    );
     expect((await call("POST", "/matches", players[0]!.cookie, m)).status).toBe(201);
     return { players, m };
   }
-
-  const detail = async (id: string, cookie?: string) =>
-    (await (await call("GET", `/matches/${id}`, cookie)).json()) as MatchDetailDTO;
-  const bell = async (cookie: string) => (await (await call("GET", "/notifications", cookie)).json()) as NotificationsDTO;
 
   it("needs a majority of the registered players", async () => {
     const { players, m } = await table();
@@ -235,7 +280,7 @@ describe("deleting a match by vote", () => {
     expect((await call("POST", `/matches/${m.id}/deletion`, marco!.cookie)).status).toBe(201);
     expect((await call("POST", `/matches/${m.id}/deletion`, nico!.cookie)).status).toBe(409); // one at a time
 
-    let d = await detail(m.id, nico!.cookie);
+    let d = await detail(nico!.cookie, m.id);
     expect(d.deletion).toMatchObject({ status: "open", yes: 1, no: 0, eligible: 4, needed: 3, myVote: null, canVote: true });
     expect(d.canProposeDeletion).toBe(false);
 
@@ -245,11 +290,11 @@ describe("deleting a match by vote", () => {
     expect((await bell(marco!.cookie)).unread).toBe(0);
 
     await call("POST", `/matches/${m.id}/deletion/vote`, nico!.cookie, { vote: "yes" });
-    expect((await detail(m.id)).voided).toBe(false); // 2 of 3 needed
+    expect((await detail(marco!.cookie, m.id)).voided).toBe(false); // 2 of 3 needed
     const last = await call("POST", `/matches/${m.id}/deletion/vote`, ale!.cookie, { vote: "yes" });
     expect(await last.json()).toEqual({ status: "approved" });
 
-    d = await detail(m.id, marco!.cookie);
+    d = await detail(marco!.cookie, m.id);
     expect(d.voided).toBe(true);
     expect(d.deletion?.status).toBe("approved");
     expect((await bell(marco!.cookie)).items[0]?.type).toBe("match_deleted");
@@ -260,13 +305,13 @@ describe("deleting a match by vote", () => {
     const [marco, nico, ale] = players;
     await call("POST", `/matches/${m.id}/deletion`, marco!.cookie);
     await call("POST", `/matches/${m.id}/deletion/vote`, nico!.cookie, { vote: "no" });
-    expect((await detail(m.id)).deletion?.status).toBe("open"); // 1 yes, 1 no, 2 to vote
+    expect((await detail(marco!.cookie, m.id)).deletion?.status).toBe("open"); // 1 yes, 1 no, 2 to vote
     const res = await call("POST", `/matches/${m.id}/deletion/vote`, ale!.cookie, { vote: "no" });
     expect(await res.json()).toEqual({ status: "rejected" });
-    expect((await detail(m.id)).voided).toBe(false);
+    expect((await detail(marco!.cookie, m.id)).voided).toBe(false);
     expect((await bell(marco!.cookie)).items[0]?.type).toBe("deletion_rejected");
     // A new proposal can be made after a rejected one.
-    expect((await detail(m.id, nico!.cookie)).canProposeDeletion).toBe(true);
+    expect((await detail(nico!.cookie, m.id)).canProposeDeletion).toBe(true);
   });
 
   it("only lets the match's players vote", async () => {
@@ -278,15 +323,20 @@ describe("deleting a match by vote", () => {
 
   it("leaves the rating changes of later matches as they were", async () => {
     const { players, m } = await table();
-    const later = match(players.map((p) => p.me.id), [setWonBy(1, 31)]);
-    await call("POST", "/matches", players[0]!.cookie, later);
-    const before = (await detail(later.id)).ratingChanges;
+    const cookie = players[0]!.cookie;
+    const later = match(
+      players.map((p) => p.me.id),
+      [setWonBy(1, 31)],
+      { groupId: m.groupId },
+    );
+    await call("POST", "/matches", cookie, later);
+    const before = (await detail(cookie, later.id)).ratingChanges;
 
-    await call("POST", `/matches/${m.id}/deletion`, players[0]!.cookie);
+    await call("POST", `/matches/${m.id}/deletion`, cookie);
     await call("POST", `/matches/${m.id}/deletion/vote`, players[1]!.cookie, { vote: "yes" });
     await call("POST", `/matches/${m.id}/deletion/vote`, players[2]!.cookie, { vote: "yes" });
-    expect((await detail(m.id)).voided).toBe(true);
-    expect((await detail(later.id)).ratingChanges).toEqual(before);
+    expect((await detail(cookie, m.id)).voided).toBe(true);
+    expect((await detail(cookie, later.id)).ratingChanges).toEqual(before);
   });
 
   it("marks notifications read", async () => {
@@ -301,7 +351,7 @@ describe("deleting a match by vote", () => {
 });
 
 describe("admins", () => {
-  it("can void any match", async () => {
+  it("can see and void any match", async () => {
     env.ADMIN_EMAILS = "boss@demo.local, other@example.com";
     const { cookie, me } = await login("Marco");
     const gs = [await guest(cookie, "A"), await guest(cookie, "B"), await guest(cookie, "C")];
@@ -309,8 +359,8 @@ describe("admins", () => {
     await call("POST", "/matches", cookie, m);
 
     const boss = await login("Boss");
-    const detail = (await (await call("GET", `/matches/${m.id}`, boss.cookie)).json()) as MatchDetailDTO;
-    expect(detail.canAdminVoid).toBe(true);
+    const d = await detail(boss.cookie, m.id);
+    expect(d.canAdminVoid).toBe(true);
     expect((await call("POST", `/matches/${m.id}/void`, boss.cookie)).status).toBe(200);
   });
 });
@@ -325,16 +375,19 @@ describe("guests", () => {
     const stranger = await login("Intruso");
     expect((await call("POST", `/players/${ale.id}/claim-code`, stranger.cookie)).status).toBe(403);
 
-    const { code } = (await (await call("POST", `/players/${ale.id}/claim-code`, marco.cookie)).json()) as { code: string };
+    const { code } = await json<{ code: string }>(call("POST", `/players/${ale.id}/claim-code`, marco.cookie));
     expect(code).toMatch(/^[A-Z2-9]{6}$/);
 
     const realAle = await login("Alessandro");
     const claim = await call("POST", "/me/claim", realAle.cookie, { code: code.toLowerCase() });
     expect(claim.status).toBe(200);
 
-    const stats = (await (await call("GET", `/players/${realAle.me.id}/stats`)).json()) as PlayerStatsDTO;
-    expect(stats.matchesWon).toBe(1);
-    expect((await call("GET", `/players/${ale.id}/stats`)).status).toBe(404);
+    // The guest's compagnia, history and rating there are now Alessandro's.
+    const groupId = await groupOf(marco.cookie);
+    expect((await me(realAle.cookie)).groups.map((g) => g.id)).toEqual([groupId]);
+    expect((await stats(realAle.cookie, realAle.me.id)).matchesWon).toBe(1);
+    expect((await board(realAle.cookie, groupId)).map((e) => e.player.id)).toContain(realAle.me.id);
+    expect((await call("GET", `/players/${ale.id}/stats`, marco.cookie)).status).toBe(404);
     // The code is spent with the guest.
     expect((await call("POST", "/me/claim", stranger.cookie, { code })).status).toBe(404);
   });
@@ -344,7 +397,7 @@ describe("guests", () => {
     const ale = await guest(marco.cookie, "Ale");
     const others = [await guest(marco.cookie, "Bea"), await guest(marco.cookie, "Cico")];
     await call("POST", "/matches", marco.cookie, match([marco.me.id, ale.id, others[0]!.id, others[1]!.id], [setWonBy(1, 31)]));
-    const { code } = (await (await call("POST", `/players/${ale.id}/claim-code`, marco.cookie)).json()) as { code: string };
+    const { code } = await json<{ code: string }>(call("POST", `/players/${ale.id}/claim-code`, marco.cookie));
     expect((await call("POST", "/me/claim", marco.cookie, { code })).status).toBe(409);
   });
 });
@@ -362,24 +415,254 @@ describe("profile", () => {
 describe("deleting an account", () => {
   it("wipes personal data but keeps the matches the others played", async () => {
     const marco = await login("Marco");
-    const gs = [await guest(marco.cookie, "A"), await guest(marco.cookie, "B"), await guest(marco.cookie, "C")];
-    const m = match([marco.me.id, ...gs.map((g) => g.id)], [setWonBy(0, 31)]);
+    const nico = await login("Nico");
+    const g = await compagnia("Poli", marco, [nico]);
+    const gs = [await guest(marco.cookie, "A"), await guest(marco.cookie, "B")];
+    const m = match([marco.me.id, nico.me.id, ...gs.map((x) => x.id)], [setWonBy(0, 31)], { groupId: g.id });
     await call("POST", "/matches", marco.cookie, m);
 
     expect((await call("DELETE", "/me", marco.cookie)).status).toBe(200);
     expect((await call("GET", "/me", marco.cookie)).status).toBe(401);
 
-    const detail = (await (await call("GET", `/matches/${m.id}`)).json()) as MatchDetailDTO;
-    expect(detail.seats[0].deleted).toBe(true);
-    expect(detail.seats[0].name).toBe("Deleted player");
-    const board = (await (await call("GET", "/leaderboard")).json()) as LeaderboardEntryDTO[];
-    expect(board.map((e) => e.player.id)).not.toContain(marco.me.id);
-    const players = (await (await call("GET", "/players")).json()) as PlayerDTO[];
+    const d = await detail(nico.cookie, m.id);
+    expect(d.seats[0].deleted).toBe(true);
+    expect(d.seats[0].name).toBe("Deleted player");
+    expect((await board(nico.cookie, g.id)).map((e) => e.player.id)).not.toContain(marco.me.id);
+    const players = await json<PlayerDTO[]>(call("GET", "/players", nico.cookie));
     expect(players.map((p) => p.id)).not.toContain(marco.me.id);
 
     // Signing in again is a fresh start, not the old profile.
     const again = await login("Marco");
     expect(again.me.id).not.toBe(marco.me.id);
+    expect(again.me.groups).toEqual([]);
+  });
+});
+
+describe("compagnie", () => {
+  it("are born with a first match, named after the recorder unless named", async () => {
+    const marco = await login("Marco");
+    expect(marco.me.groups).toEqual([]);
+    const gs = [await guest(marco.cookie, "A"), await guest(marco.cookie, "B"), await guest(marco.cookie, "C")];
+    const res = await call("POST", "/matches", marco.cookie, match([marco.me.id, ...gs.map((g) => g.id)], [setWonBy(0, 31)]));
+    const { groupId } = (await res.json()) as { groupId: string };
+
+    const [mine] = (await me(marco.cookie)).groups;
+    expect(mine).toMatchObject({ id: groupId, name: "Compagnia di Marco", memberCount: 4 });
+    expect(mine!.slug).toMatch(/^compagnia-di-marco-[a-z2-9]{4}$/);
+    expect(mine!.lastPlayedAt).not.toBeNull();
+    expect(mine!.rating).toBeGreaterThan(1500);
+
+    const named = match([marco.me.id, ...gs.map((g) => g.id)], [setWonBy(1, 31)], { newGroup: "Pallavolo del giovedì" });
+    expect((await call("POST", "/matches", marco.cookie, named)).status).toBe(201);
+    const volley = (await me(marco.cookie)).groups.find((g) => g.name === "Pallavolo del giovedì");
+    expect(volley?.slug).toMatch(/^pallavolo-del-giovedi-/);
+    // Resubmitting the same match doesn't start another compagnia.
+    await call("POST", "/matches", marco.cookie, named);
+    expect((await me(marco.cookie)).groups).toHaveLength(2);
+  });
+
+  it("can be read by anyone with the link; playing in one takes being a member", async () => {
+    const marco = await login("Marco");
+    const gs = [await guest(marco.cookie, "A"), await guest(marco.cookie, "B"), await guest(marco.cookie, "C")];
+    const m = match([marco.me.id, ...gs.map((g) => g.id)], [setWonBy(0, 31)]);
+    await call("POST", "/matches", marco.cookie, m);
+    const groupId = await groupOf(marco.cookie);
+    const slug = (await me(marco.cookie)).groups[0]!.slug;
+
+    // Signed out, with the link: everything there is to see.
+    const page = await json<GroupDetailDTO>(call("GET", `/groups/${slug}`));
+    expect(page).toMatchObject({ name: "Compagnia di Marco", memberCount: 4, membership: "none", canManage: false });
+    expect(page.members).toHaveLength(4);
+    expect(await json<LeaderboardEntryDTO[]>(call("GET", `/leaderboard?group=${groupId}`))).toHaveLength(4);
+    expect(await json<MatchSummaryDTO[]>(call("GET", `/matches?group=${groupId}`))).toHaveLength(1);
+    expect((await json<MatchDetailDTO>(call("GET", `/matches/${m.id}`))).group.slug).toBe(slug);
+    const s = await json<PlayerStatsDTO>(call("GET", `/players/${marco.me.id}/stats?group=${groupId}`));
+    expect(s).toMatchObject({ scope: groupId, matchesPlayed: 1 });
+    // Without a compagnia to look at, there's nothing to show.
+    expect((await call("GET", `/players/${marco.me.id}/stats`)).status).toBe(404);
+    expect((await call("GET", "/leaderboard?group=nope")).status).toBe(404);
+
+    // Signed in, not a member: can look, can't seat anyone from it, can't rename it.
+    const luca = await login("Luca");
+    expect((await call("GET", `/leaderboard?group=${groupId}`, luca.cookie)).status).toBe(200);
+    expect(await json<PlayerDTO[]>(call("GET", "/players", luca.cookie))).toHaveLength(1); // only himself
+    expect((await call("PUT", `/groups/${slug}`, luca.cookie, { name: "Mia" })).status).toBe(403);
+
+    // Through the link, in.
+    const joined = await json<GroupDetailDTO>(call("POST", `/groups/${slug}/join`, luca.cookie));
+    expect(joined).toMatchObject({ membership: "member", memberCount: 5, canManage: true });
+    expect((await json<PlayerDTO[]>(call("GET", "/players", luca.cookie))).length).toBe(5);
+  });
+
+  it("answer an old app's leaderboard with the caller's most recent compagnia", async () => {
+    const marco = await login("Marco");
+    const gs = [await guest(marco.cookie, "A"), await guest(marco.cookie, "B"), await guest(marco.cookie, "C")];
+    await call("POST", "/matches", marco.cookie, match([marco.me.id, ...gs.map((g) => g.id)], [setWonBy(0, 31)]));
+    expect(await json<LeaderboardEntryDTO[]>(call("GET", "/leaderboard", marco.cookie))).toHaveLength(4);
+    expect((await call("GET", "/leaderboard")).status).toBe(404);
+  });
+
+  it("keep ratings apart: a match in one doesn't move the other", async () => {
+    const marco = await login("Marco");
+    const luca = await login("Luca");
+    const poli = await compagnia("Poli", marco, [luca]);
+    const uni = [await guest(marco.cookie, "Uno"), await guest(marco.cookie, "Due")];
+    await call("POST", "/matches", marco.cookie, match([marco.me.id, uni[0]!.id, luca.me.id, uni[1]!.id], [setWonBy(0, 31), setWonBy(0, 31)], { groupId: poli.id }));
+    const poliBefore = await board(marco.cookie, poli.id);
+
+    // Marco, Luca and two volleyball players: Pallavolo starts here.
+    const vb = [await guest(marco.cookie, "Sara"), await guest(marco.cookie, "Tom")];
+    const res = await call("POST", "/matches", marco.cookie, match([marco.me.id, vb[0]!.id, luca.me.id, vb[1]!.id], [setWonBy(1, 31), setWonBy(1, 31)], { newGroup: "Pallavolo" }));
+    const { groupId: volley } = (await res.json()) as { groupId: string };
+
+    expect(await board(marco.cookie, poli.id)).toEqual(poliBefore);
+    const volleyBoard = await board(marco.cookie, volley);
+    expect(volleyBoard.map((e) => e.player.name).sort()).toEqual(["Luca", "Marco", "Sara", "Tom"]);
+    expect(volleyBoard.find((e) => e.player.id === marco.me.id)!.rating).toBeLessThan(1500);
+
+    // Luca was seated, so he's in Pallavolo too; the Poli guests aren't.
+    expect((await me(luca.cookie)).groups.map((g) => g.name)).toEqual(["Pallavolo", "Poli"]);
+    const picker = await json<PickablePlayerDTO[]>(call("GET", "/players", marco.cookie));
+    expect(picker.find((p) => p.name === "Sara")!.groupIds).toEqual([volley]);
+    expect(picker.find((p) => p.name === "Uno")!.groupIds).toEqual([poli.id]);
+    expect(picker.find((p) => p.name === "Luca")!.groupIds.sort()).toEqual([poli.id, volley].sort());
+
+    // Stats: one compagnia with its rating, or all of them without one.
+    const inPoli = await stats(marco.cookie, marco.me.id, poli.id);
+    expect(inPoli).toMatchObject({ scope: poli.id, matchesWon: 1 });
+    expect(inPoli.leaderboard?.rating).toBeGreaterThan(1500);
+    const all = await stats(marco.cookie, marco.me.id, "all");
+    expect(all).toMatchObject({ scope: "all", matchesPlayed: 2, matchesWon: 1, leaderboard: null });
+    expect(all.groups).toHaveLength(2);
+    // Sara shares only Pallavolo with Marco: asking for Poli falls back to it.
+    expect((await stats(marco.cookie, vb[0]!.id, poli.id)).scope).toBe(volley);
+
+    // Lists are per compagnia.
+    expect(await json<MatchSummaryDTO[]>(call("GET", `/matches?group=${poli.id}`, marco.cookie))).toHaveLength(1);
+  });
+
+  it("only seat people from the recorder's compagnie, or their own guests", async () => {
+    const marco = await login("Marco");
+    const stranger = await login("Intruso");
+    const strangerGuest = await guest(stranger.cookie, "Ospite di altri");
+    const gs = [await guest(marco.cookie, "A"), await guest(marco.cookie, "B")];
+
+    let res = await call("POST", "/matches", marco.cookie, match([marco.me.id, stranger.me.id, ...gs.map((g) => g.id)], [setWonBy(0, 31)]));
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: string }).error).toBe("seat_forbidden");
+    res = await call("POST", "/matches", marco.cookie, match([marco.me.id, strangerGuest.id, ...gs.map((g) => g.id)], [setWonBy(0, 31)]));
+    expect(((await res.json()) as { error: string }).error).toBe("seat_forbidden");
+
+    const theirs = await compagnia("Loro", stranger);
+    res = await call("POST", "/matches", marco.cookie, match([marco.me.id, ...gs.map((g) => g.id), (await guest(marco.cookie, "C")).id], [setWonBy(0, 31)], { groupId: theirs.id }));
+    expect(((await res.json()) as { error: string }).error).toBe("not_a_member");
+  });
+
+  it("go in the recorder's most recent one when an old app doesn't say", async () => {
+    const marco = await login("Marco");
+    const gs = [await guest(marco.cookie, "A"), await guest(marco.cookie, "B"), await guest(marco.cookie, "C")];
+    const seats = [marco.me.id, ...gs.map((g) => g.id)];
+    await call("POST", "/matches", marco.cookie, match(seats, [setWonBy(0, 31)], { newGroup: "Prima" }));
+    await call("POST", "/matches", marco.cookie, match(seats, [setWonBy(0, 31)], { newGroup: "Seconda" }));
+    const res = await call("POST", "/matches", marco.cookie, match(seats, [setWonBy(0, 31)]));
+    expect(((await res.json()) as { groupId: string }).groupId).toBe(await groupOf(marco.cookie, "Seconda"));
+  });
+
+  it("can be renamed by any member, and the others are told", async () => {
+    const marco = await login("Marco");
+    const nico = await login("Nico");
+    const g = await compagnia("Poli", marco, [nico]);
+    const outsider = await login("Intruso");
+    expect((await call("PUT", `/groups/${g.slug}`, outsider.cookie, { name: "Mia" })).status).toBe(403);
+
+    const renamed = await json<GroupDetailDTO>(call("PUT", `/groups/${g.slug}`, nico.cookie, { name: "Poli Milano" }));
+    expect(renamed).toMatchObject({ name: "Poli Milano", slug: g.slug });
+    expect((await bell(marco.cookie)).items[0]).toMatchObject({
+      type: "group_renamed",
+      actor: { id: nico.me.id },
+      group: { slug: g.slug, name: "Poli Milano" },
+    });
+    expect((await bell(nico.cookie)).unread).toBe(0);
+  });
+
+  it("remove a member by majority, for good", async () => {
+    const [marco, nico, ale] = [await login("Marco"), await login("Nico"), await login("Ale")];
+    const g = await compagnia("Poli", marco, [nico, ale]);
+    const gs = [await guest(marco.cookie, "G1")];
+    await call("POST", "/matches", marco.cookie, match([marco.me.id, nico.me.id, ale.me.id, gs[0]!.id], [setWonBy(0, 31)], { groupId: g.id }));
+
+    expect((await call("POST", `/groups/${g.slug}/removals`, marco.cookie, { playerId: marco.me.id })).status).toBe(400);
+    expect(await json(call("POST", `/groups/${g.slug}/removals`, marco.cookie, { playerId: ale.me.id }))).toEqual({ status: "open" });
+    expect((await call("POST", `/groups/${g.slug}/removals`, nico.cookie, { playerId: ale.me.id })).status).toBe(409);
+
+    // Ale doesn't vote on himself: Marco and Nico do, 2 of 2 needed.
+    const page = await json<GroupDetailDTO>(call("GET", `/groups/${g.slug}`, nico.cookie));
+    expect(page.removals).toHaveLength(1);
+    expect(page.removals[0]).toMatchObject({ target: { id: ale.me.id }, yes: 1, eligible: 2, needed: 2, canVote: true });
+    expect((await bell(nico.cookie)).items[0]).toMatchObject({ type: "removal_proposed", target: { id: ale.me.id } });
+    const id = page.removals[0]!.id;
+    expect((await call("POST", `/groups/${g.slug}/removals/${id}/vote`, ale.cookie, { vote: "no" })).status).toBe(403);
+    expect(await json(call("POST", `/groups/${g.slug}/removals/${id}/vote`, nico.cookie, { vote: "yes" }))).toEqual({ status: "approved" });
+
+    // Out of the switcher, the leaderboard and the picker; the link won't let him back.
+    expect((await me(ale.cookie)).groups).toEqual([]);
+    expect((await bell(ale.cookie)).items[0]).toMatchObject({ type: "member_removed", group: { slug: g.slug } });
+    expect((await call("POST", `/groups/${g.slug}/join`, ale.cookie)).status).toBe(403);
+    expect((await board(marco.cookie, g.id)).map((e) => e.player.id)).not.toContain(ale.me.id);
+    expect((await json<PlayerDTO[]>(call("GET", "/players", marco.cookie))).map((p) => p.id)).not.toContain(ale.me.id);
+    const res = await call("POST", "/matches", marco.cookie, match([marco.me.id, nico.me.id, ale.me.id, gs[0]!.id], [setWonBy(0, 31)], { groupId: g.id }));
+    expect(((await res.json()) as { error: string }).error).toBe("player_removed");
+    // His past match stays.
+    expect(await json<MatchSummaryDTO[]>(call("GET", `/matches?group=${g.id}`, marco.cookie))).toHaveLength(1);
+  });
+
+  it("keep a member when the vote fails, and let the site admin remove outright", async () => {
+    env.ADMIN_EMAILS = "boss@demo.local";
+    const [marco, nico, ale] = [await login("Marco"), await login("Nico"), await login("Ale")];
+    const g = await compagnia("Poli", marco, [nico, ale]);
+    await call("POST", `/groups/${g.slug}/removals`, marco.cookie, { playerId: ale.me.id });
+    const id = (await json<GroupDetailDTO>(call("GET", `/groups/${g.slug}`, marco.cookie))).removals[0]!.id;
+    expect(await json(call("POST", `/groups/${g.slug}/removals/${id}/vote`, nico.cookie, { vote: "no" }))).toEqual({ status: "rejected" });
+    expect((await me(ale.cookie)).groups).toHaveLength(1);
+
+    expect((await call("POST", `/groups/${g.slug}/members/${ale.me.id}/remove`, marco.cookie)).status).toBe(403);
+    const boss = await login("Boss");
+    const page = await json<GroupDetailDTO>(call("GET", `/groups/${g.slug}`, boss.cookie));
+    expect(page).toMatchObject({ membership: "none", canAdminRemove: true });
+    expect(page.members).toHaveLength(3);
+    expect((await call("POST", `/groups/${g.slug}/members/${ale.me.id}/remove`, boss.cookie)).status).toBe(200);
+    expect((await me(ale.cookie)).groups).toEqual([]);
+  });
+});
+
+describe("the compagnie migration", () => {
+  it("puts everything already played in Poli, with everyone in it", async () => {
+    env.db = createTestD1({
+      before: "0004",
+      run(db) {
+        db.exec(`
+          INSERT INTO players (id, google_sub, email, name) VALUES ('p1', 'dev-marco', 'marco@demo.local', 'Marco');
+          INSERT INTO players (id, name) VALUES ('g1', 'Ale'), ('g2', 'Bea'), ('g3', 'Cico');
+          INSERT INTO matches (id, played_at, recorded_by, sets_won_a, sets_won_b, winner_team)
+            VALUES ('m1', '2026-10-10T12:00:00.000Z', 'p1', 1, 0, 0);
+          INSERT INTO match_players (match_id, seat, team, player_id)
+            VALUES ('m1', 0, 0, 'p1'), ('m1', 1, 1, 'g1'), ('m1', 2, 0, 'g2'), ('m1', 3, 1, 'g3');
+          INSERT INTO match_sets (match_id, set_index, target, score_a, score_b, winner_team) VALUES ('m1', 0, 31, 33, 11, 0);
+          INSERT INTO ratings (player_id, theta, rating, uncertainty, sets_rated, updated_at)
+            VALUES ('p1', 0.2, 1540, 150, 1, '2026-10-10T12:00:00.000Z');
+          INSERT INTO notifications (id, player_id, type, match_id) VALUES ('n1', 'p1', 'match_deleted', 'm1');
+        `);
+      },
+    });
+    const marco = await login("Marco");
+    expect(marco.me.id).toBe("p1");
+    expect(marco.me.groups).toHaveLength(1);
+    expect(marco.me.groups[0]).toMatchObject({ name: "Poli", memberCount: 4, rating: 1540 });
+    expect(marco.me.groups[0]!.slug).toMatch(/^poli-[0-9a-f]{4}$/);
+    const poli = marco.me.groups[0]!.id;
+    expect((await board(marco.cookie, poli))[0]).toMatchObject({ player: { id: "p1" }, rating: 1540 });
+    expect((await detail(marco.cookie, "m1")).group.name).toBe("Poli");
+    expect((await bell(marco.cookie)).items).toHaveLength(1);
   });
 });
 

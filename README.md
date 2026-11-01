@@ -4,6 +4,10 @@ Leaderboard, statistics and live scorekeeper for **Maraffa** (Beccaccino), the
 Romagna card game, made for the friends who play it every lunch break.
 
 - **Sign in with Google**, get a profile, customise it (name, symbol, colour, motto).
+- **Compagnie**: each group of friends has its own leaderboard, history and
+  ratings, unlisted: whoever has its link can look. A compagnia forms by
+  playing (whoever sits at the table is in it) or through its link; the lunch
+  group and the volleyball team never mix. See [docs/design/compagnie.md](docs/design/compagnie.md).
 - **Score at the table**: seat the four players, say who has the 4 of denari,
   then for each hand tap the points of the team *di mano* (the other team gets
   the rest of the 11) and, if it happened, who had the **maraffa** (+3). Set

@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useLeaderboard, useMatches, useMe } from "@/api/queries";
+import { useCurrentGroup } from "@/composables/group";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
 import MatchCard from "@/components/MatchCard.vue";
 import BottomSheet from "@/components/BottomSheet.vue";
 import AppFooter from "@/components/AppFooter.vue";
 import InstallCard from "@/components/InstallCard.vue";
 
-const { data: board, isLoading, error } = useLeaderboard();
-const { data: matches } = useMatches(undefined, 3);
 const { data: me } = useMe();
+const { current } = useCurrentGroup();
+const groupId = computed(() => current.value?.id);
+const { data: board, isLoading, error } = useLeaderboard(groupId);
+const { data: matches } = useMatches(groupId, 3);
 const explain = ref(false);
 
 const anyProvisional = computed(() => (board.value ?? []).some((e) => e.provisional));
@@ -27,14 +30,31 @@ const podium = (rank: number, provisional: boolean) =>
 
     <InstallCard />
 
-    <p v-if="isLoading" class="muted">Carico la classifica…</p>
+    <section v-if="me === null && !current" class="empty card">
+      <h2>La classifica della tua compagnia</h2>
+      <p class="muted">
+        Apri il link della compagnia che ti hanno mandato per vedere classifica e partite, oppure accedi per segnarne
+        una al tavolo.
+      </p>
+      <RouterLink to="/login" class="btn">Accedi</RouterLink>
+    </section>
+
+    <section v-else-if="me && !current" class="empty card">
+      <h2>Ancora nessuna compagnia</h2>
+      <p class="muted">
+        Una compagnia nasce con la prima partita: siedi i tuoi amici al tavolo e si parte. Se ti hanno mandato il link
+        della loro, aprilo per entrare.
+      </p>
+      <RouterLink to="/new" class="btn">Inizia una partita</RouterLink>
+    </section>
+
+    <p v-else-if="me === undefined || isLoading" class="muted">Carico la classifica…</p>
     <p v-else-if="error" class="error">{{ error.message }}</p>
 
     <section v-else-if="!board?.length" class="empty card">
       <h2>Il tavolo è vuoto</h2>
       <p class="muted">Nessuna partita registrata ancora. La prima classifica nasce dalla prima partita.</p>
       <RouterLink v-if="me" to="/new" class="btn">Inizia una partita</RouterLink>
-      <RouterLink v-else to="/login" class="btn">Accedi per iniziare</RouterLink>
     </section>
 
     <template v-else>
