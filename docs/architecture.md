@@ -1,0 +1,202 @@
+# Maraffometro architecture
+
+Overview only; each main module's detail lives in `docs/design/`, and the
+rating model in [ranking.md](ranking.md).
+
+## 1. Goals
+
+Maraffometro keeps the score, the history and a skill ranking for groups
+of friends (compagnie) who play **Maraffa** (Beccaccino) together. Each
+compagnia has its own leaderboard, history and ratings.
+
+| Quality goal | What it means here |
+| --- | --- |
+| **No friction** | Open the app, sign in, and play. Nothing to set up before the first match: the first match starts the compagnia. |
+| **Works at the table** | Scoring a match never needs a connection; a finished match is never lost. |
+| **A fair ranking** | Ratings measure skill, not attendance, from 2v2 results. |
+| **Correct scores** | The scorekeeper on the phone and the server never disagree on a result. |
+| **Costs nothing to run** | Fits the free tier of one cloud provider; one person maintains it. |
+
+## 2. Constraints
+
+- Cloudflare (Pages, Workers, D1) on the free tier.
+- TypeScript everywhere; one npm workspace.
+- Sign-in with Google only; no passwords stored.
+- Italian user interface; code, routes and API error codes in English.
+- A phone-first PWA, installable, used mostly in a canteen with unreliable wifi.
+
+## 3. Context
+
+```mermaid
+C4Context
+  title Maraffometro: system context
+  Person(player, "Player", "Signed in with Google, or just looking")
+  System(app, "Maraffometro", "Scorekeeper, history, ranking")
+  System_Ext(google, "Google OAuth", "Identity")
+  System_Ext(gh, "GitHub Actions", "CI and deploy")
+  Rel(player, app, "Scores matches, reads rankings", "HTTPS, PWA")
+  Rel(app, google, "Signs players in", "OAuth 2.0 / OIDC")
+  Rel(gh, app, "Deploys migrations, Worker, Pages")
+```
+
+## 4. Solution strategy
+
+- **One origin.** Pages serves the app and proxies `/api/*` and
+  `/auth/*` to the Worker over a service binding, so the session cookie is
+  first-party and there is no CORS.
+- **Shared rules.** `shared/` holds the game rules and the DTOs, used by
+  the scorekeeper and the API alike.
+- **Offline first.** A match lives on the phone until it's sent; its id is
+  generated there so a retried send is recognised.
+- **Recompute, don't update.** Ratings are refitted on the whole history at
+  every write, and stored so reads are plain selects.
+- **Everything belongs to a compagnia.** A compagnia forms by playing; it
+  is unlisted, and anyone with its link can look. Writes need a session.
+- **The group governs itself.** Disputes are settled by a majority vote of
+  the people concerned; a site admin is the last resort.
+
+## 5. Building blocks
+
+```mermaid
+C4Container
+  title Maraffometro: containers
+  Person(player, "Player")
+  Container(spa, "Web app", "Vue 3, Pinia, TanStack Query, PWA", "Scorekeeper, outbox, views")
+  Container(proxy, "Pages Functions", "functions/", "Proxy /api and /auth to the Worker")
+  Container(api, "API Worker", "Hono", "Auth, REST /api/v1, rating engine")
+  ContainerDb(db, "D1", "SQLite", "Players, compagnie, matches, hands, ratings, votes, notifications")
+  Container(shared, "shared", "TypeScript package", "Game rules, DTOs")
+  Rel(player, spa, "Uses")
+  Rel(spa, proxy, "fetch", "same origin")
+  Rel(proxy, api, "Service binding")
+  Rel(api, db, "SQL")
+  Rel(spa, shared, "imports")
+  Rel(api, shared, "imports")
+```
+
+| Block | Contents |
+| --- | --- |
+| `frontend/` | Views, the live scorekeeper store (`stores/live.ts`), the outbox (`stores/outbox.ts`), API client and queries. |
+| `frontend/functions/` | The same-origin proxy. |
+| `backend/src/routes/` | `auth.ts` (Google OAuth, JWT cookie), `api.ts` (REST), error codes. |
+| `backend/src/services/` | Players and guests, compagnie and removal votes, matches, ratings, stats, deletion votes, notifications. |
+| `backend/src/rating/` | The Bradley–Terry engine and its weights ([ranking.md](ranking.md)). |
+| `backend/migrations/` | D1 schema, applied in order by CI. |
+| `shared/` | `rules.ts` (hand and set scoring, who wins), `groups.ts` (which compagnia a new match goes in), `dto.ts`. |
+
+Design docs:
+
+| Module | Doc | Status |
+| --- | --- | --- |
+| Compagnie (friend groups) | [design/compagnie.md](design/compagnie.md) | implemented |
+| Ranking | [ranking.md](ranking.md) | implemented |
+
+## 6. Runtime
+
+### Recording a match
+
+```mermaid
+sequenceDiagram
+  participant P as Phone (live store)
+  participant O as Outbox (localStorage)
+  participant W as Worker
+  participant D as D1
+  P->>P: seat players, pick the compagnia (shared/groups), score hands (shared/rules)
+  P->>O: match finished, id generated on the phone
+  loop until the server has it
+    O->>W: POST /api/v1/matches
+    W->>W: validate with shared/rules, check who may be seated
+    W->>D: insert match, sets, hands, memberships (idempotent on id)
+    W->>D: refit the compagnia's ratings, store rating changes
+    W-->>O: 200
+  end
+  O->>O: remove the match
+```
+
+### Joining a compagnia
+
+Usually by being seated in one of its matches. Otherwise through its link
+(`/c/:slug`), which shows the compagnia to anyone: signed out, it becomes
+the one the device shows, and signing in comes back to the page; signed
+in, *Unisciti*.
+
+### Deleting a match
+
+A registered player of the match proposes it; the match's registered
+players vote; a strict majority voids it (out of ratings and stats, kept in
+the database); everyone is notified through the bell, which polls.
+
+## 7. Deployment
+
+```mermaid
+flowchart LR
+  push[push to main] --> check[typecheck, test, build]
+  check --> mig[D1 migrations --remote]
+  mig --> worker[wrangler deploy: maraffometro-api]
+  worker --> pages[wrangler pages deploy: maraffometro.pages.dev]
+```
+
+The Worker has no public URL (`workers_dev: false`); it is reached only
+through the Pages service binding. Secrets (`JWT_SECRET`, Google client,
+`ADMIN_EMAILS`) live in GitHub and are pushed to the Worker by CI.
+Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
+
+## 8. Cross-cutting concepts
+
+- **Identity.** A `players` row per person. Signed in: a Google subject.
+  Guest: none, created by a friend, claimed later with a 7-day code that
+  merges its history into the claimer.
+- **Session.** HS256 JWT, subject = player id, HttpOnly Lax cookie, 30 days.
+- **Authorisation.** Reads are open: a compagnia is unlisted, and its link
+  shows it to anyone. Writes need a session; playing in a compagnia,
+  renaming it and voting need membership; votes need to be a registered
+  player concerned; `ADMIN_EMAILS` voids any match and removes any member.
+- **Errors.** The API answers with stable error codes; the app maps them to
+  Italian messages.
+- **Offline and updates.** Service worker caches the app; a new version is
+  offered with a banner, never swapped mid-match; a stale chunk triggers one
+  reload.
+- **Privacy.** Deleting an account wipes personal data and keeps an
+  anonymous row so others' matches still add up.
+
+## 9. Decision log
+
+| Date | Decision | Why | Alternatives rejected |
+| --- | --- | --- | --- |
+| 2026-10-15 | Cloudflare Pages + Worker + D1 | Free tier, one provider, same shape as FantasyWiki | A VPS with Postgres (cost, upkeep); Firebase |
+| 2026-10-15 | Same-origin proxy through Pages Functions | First-party cookie, no CORS | Calling the Worker's own domain (third-party cookie, CORS) |
+| 2026-10-15 | Google sign-in only, JWT in a cookie | No passwords to store; everyone has a Google account | Email and password; magic links (needs mail sending) |
+| 2026-10-15 | Game rules and DTOs in a shared package | Phone and server can't disagree on a score | Validating only on the server (the offline scorekeeper would drift) |
+| 2026-10-15 | Bayesian Bradley–Terry refitted on the whole history | Rates individuals from pairs, no volume bias, fair with few games ([ranking.md](ranking.md)) | Elo, Glicko-2, TrueSkill/OpenSkill |
+| 2026-10-15 | Guests with claim codes | Seat a friend who hasn't signed in; they keep their history | Requiring everyone at the table to sign in first |
+| 2026-10-15 | Offline-first PWA with an outbox and phone-generated match ids | Canteen wifi; a finished match must never be lost | Online-only scoring |
+| 2026-10-15 | Account deletion anonymises the row | Others' history and ratings stay consistent | Hard delete (breaks matches); keeping data (privacy) |
+| 2026-10-15 | Deleting a match by majority vote, admin override | The table decides; the admin handles fakes no vote would reach | Recorder deletes alone; admin only |
+| 2026-11-01 | Compagnie: groups that form by playing, no league management ([design](design/compagnie.md)) | Separate friend groups without adding steps before a match | Classic leagues (create/browse pages, public/private, invite codes, choose before playing); groups inferred from the match graph (one shared player merges two groups) |
+| 2026-11-01 | One rating per player per compagnia | Nothing played in one compagnia can move a rating in another | One global rating (a shared player carries changes across groups through the refit) |
+| 2026-11-01 | No roles inside a compagnia: anyone renames, removal by majority vote or site admin | Same self-government as match deletion; no group gets stuck | Creator as owner (stuck when they leave; needs ownership transfer) |
+| 2026-11-01 | Compagnie are unlisted, not private: anyone with the link sees leaderboard, matches and members | Same as before compagnie: a friend checks the ranking from the group chat without signing in | Members only, the link showing just the name (a forwarded link would leak nothing, but looking would need an account) |
+
+## 10. Risks and technical debt
+
+| Risk / debt | Impact | Mitigation |
+| --- | --- | --- |
+| Full refit on every write grows with history | Slower writes, Worker CPU limits | 2000 sets / 25 players fit comfortably today; per-compagnia fits keep each refit small; cap or incremental fit if needed |
+| Open sign-up allows fake matches | Polluted rankings | Majority-vote deletion, admin override; only people from the recorder's compagnie can be seated; members can be removed by vote |
+| Anyone with a compagnia's link sees it and can join it | A forwarded link shows names and results to strangers; an unwanted member | Slugs can't be guessed; removal by majority vote, or the site admin; a removed player can't rejoin |
+| D1 per-request statement limits | Large batch writes fail | Writes batched within the limit |
+| Old app versions in the outbox after an API change | Refused or misfiled matches | API stays backward compatible for submissions (e.g. a missing `groupId` defaults) |
+
+## 11. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| **Maraffa** | The card game (also Beccaccino); also the bonus for holding the ace, 2 and 3 of the trump suit (+3). |
+| **Mano / di mano** | The hand's lead; the player di mano calls trumps. "Fuori mano": the other team. |
+| **Set** | A game to 31, 41 or 51 points. |
+| **Match (partita)** | One sitting of four players, one or more sets. |
+| **Compagnia** | A group of friends who play together; separate leaderboard, history and ratings. |
+| **Guest (ospite)** | A player added by a friend, without an account yet. |
+| **Claim code** | A one-time code that lets a signed-in player take over a guest's history. |
+| **Outbox** | Finished matches stored on the phone until the server has them. |
+| **Refit** | Recomputing all ratings from the history. |
