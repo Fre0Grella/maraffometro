@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "./env";
 import auth, { session } from "./routes/auth";
 import api from "./routes/api";
+import internal from "./routes/internal";
 import { fail } from "./routes/errors";
 
 /**
@@ -15,6 +16,7 @@ export function createApp() {
   app.get("/", (c) => c.json({ name: "maraffometro-api", ok: true }));
   app.route("/auth", auth);
   app.route("/api/v1", api);
+  app.route("/internal", internal);
   app.onError((err, c) => {
     console.error(err);
     return fail(c, "server_error");

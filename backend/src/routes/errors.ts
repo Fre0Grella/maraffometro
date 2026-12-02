@@ -46,6 +46,7 @@ export const API_ERRORS = {
   lfg_needs_a_seat: [400, "A search needs one to three players at the table, you included"],
   push_unavailable: [503, "Notifications are not configured on this server"],
   google_not_configured: [500, "Google sign-in is not configured (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)"],
+  not_found: [404, "Not found"],
   server_error: [500, "Server error"],
 } as const satisfies Record<string, readonly [ContentfulStatusCode, string]>;
 

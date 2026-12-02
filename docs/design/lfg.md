@@ -52,12 +52,13 @@ Yes, on Cloudflare's free tier, with three additions:
   In Safari without installing there is no push; the app says so and shows
   the existing install card.
 - **Free Worker limits per request**: 50 outgoing requests and 10 ms of
-  CPU. Each push is one outgoing request and roughly 0.5–1 ms of crypto.
-  A compagnia of 20 with notifications on fits the request limit, but may
-  not fit the CPU one; this gets measured on the real Worker. If it
-  doesn't fit, the sends are split into batches of 8, each one a separate
-  call of the Worker to itself through a service binding, each with its own
-  budget.
+  CPU. Each push is one outgoing request and a fraction of a millisecond of
+  crypto. Devices are sent in **batches of 20** (`PUSH_BATCH_SIZE`): a usual
+  compagnia is one batch, sent right there; a larger one is split, and each
+  batch goes to a separate call of the Worker to itself (the `SELF` service
+  binding, route `/internal/push`, which the Pages proxy never forwards and
+  which needs a token derived from the Worker's secret), each with its own
+  budget. The real CPU time per push is checked after deploying.
 - **Pushes are sent after the answer** (`waitUntil`), so starting a search
   answers at once even if a push service is slow.
 

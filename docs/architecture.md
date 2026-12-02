@@ -165,7 +165,9 @@ flowchart LR
 ```
 
 The Worker has no public URL (`workers_dev: false`); it is reached only
-through the Pages service binding. Secrets (`JWT_SECRET`, Google client,
+through the Pages service binding, and through its own `SELF` binding for
+batches of pushes. CI records a D1 restore point (Time Travel bookmark)
+before applying migrations. Secrets (`JWT_SECRET`, Google client,
 `ADMIN_EMAILS`, the VAPID key pair) live in GitHub and are pushed to the
 Worker by CI.
 Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
@@ -223,7 +225,7 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
 | Open sign-up allows fake matches | Polluted rankings | Majority-vote deletion, admin override; only people from the recorder's compagnie can be seated; members can be removed by vote |
 | Anyone with a compagnia's link sees it and can join it | A forwarded link shows names and results to strangers; an unwanted member | Slugs can't be guessed; removal by majority vote, or the site admin; a removed player can't rejoin |
 | D1 per-request statement limits | Large batch writes fail | Writes batched within the limit |
-| Push fan-out on the free Worker (10 ms CPU, 50 outgoing requests per call) | A large compagnia's call doesn't reach everyone | Measured on the real Worker; sends split into batches, each a separate call of the Worker to itself |
+| Push fan-out on the free Worker (10 ms CPU, 50 outgoing requests per call) | A large compagnia's call doesn't reach everyone | Sends in batches of 20, each beyond the first a separate call of the Worker to itself (`SELF` binding); CPU checked after deploying |
 | Old app versions in the outbox after an API change | Refused or misfiled matches | API stays backward compatible for submissions (e.g. a missing `groupId` defaults) |
 
 ## 11. Glossary

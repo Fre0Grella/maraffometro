@@ -44,6 +44,12 @@ jobs:
       - run: npm install -g npm@11.19.1
       - run: npm ci
 
+      # The database as it was before this deploy, restorable for 7 days with
+      # `wrangler d1 time-travel restore maraffometro-db --bookmark=<this>`.
+      - name: Record a restore point
+        working-directory: backend
+        run: npx wrangler d1 time-travel info maraffometro-db --env=""
+
       - name: Apply D1 migrations
         working-directory: backend
         run: npx wrangler d1 migrations apply maraffometro-db --remote --env=""

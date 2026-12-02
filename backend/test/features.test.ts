@@ -4,7 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LfgDTO, LiveMatchDTO, LiveMatchSubmitDTO, MeDTO } from "@maraffometro/shared";
-import { board, call, compagnia, env, guest, json, login, match, resetEnv, setWonBy, stats, type Session } from "./helpers";
+import { app, board, call, compagnia, env, guest, json, login, match, resetEnv, setWonBy, stats, type Session } from "./helpers";
+import { createTestD1 } from "./d1";
 import { Device, stubPushService, vapidSecrets } from "./pushDevice";
 
 beforeEach(resetEnv);
@@ -299,5 +300,97 @@ describe("looking for players", () => {
     const { giulia, g } = await scene();
     const groups = (await json<MeDTO>(call("GET", "/me", giulia.cookie))).groups;
     expect(groups.find((x) => x.id === g.id)!.lfgPush).toBe(false);
+  });
+});
+
+describe("migration 0005", () => {
+  /** Every row of every table, by table, minus the column 0005 adds. */
+  function snapshot(all: (sql: string) => Record<string, unknown>[]) {
+    const tables = all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+    return Object.fromEntries(
+      tables.map(({ name }) => [
+        name,
+        all(`SELECT * FROM "${name}" ORDER BY rowid`).map(({ lfg_push: _, ...row }) => row),
+      ]),
+    );
+  }
+
+  it("keeps every row already there, and turns calls on for every member", async () => {
+    let before: Record<string, unknown> = {};
+    env.db = createTestD1({
+      before: "0005",
+      run(db) {
+        db.exec(`
+          INSERT INTO players (id, google_sub, email, name) VALUES ('p1', 'dev-marco', 'marco@demo.local', 'Marco'),
+            ('p2', 'dev-luca', 'luca@demo.local', 'Luca');
+          INSERT INTO players (id, name, created_by) VALUES ('g1', 'Ale', 'p1'), ('g2', 'Bea', 'p1');
+          INSERT INTO groups (id, slug, name, created_by) VALUES ('poli', 'poli-abcd', 'Poli', 'p1');
+          INSERT INTO group_members (group_id, player_id) VALUES ('poli', 'p1'), ('poli', 'p2'), ('poli', 'g1');
+          INSERT INTO group_members (group_id, player_id, removed_at) VALUES ('poli', 'g2', '2026-11-20T10:00:00.000Z');
+          INSERT INTO matches (id, group_id, played_at, recorded_by, sets_won_a, sets_won_b, winner_team)
+            VALUES ('m1', 'poli', '2026-11-10T12:00:00.000Z', 'p1', 1, 0, 0);
+          INSERT INTO match_players (match_id, seat, team, player_id)
+            VALUES ('m1', 0, 0, 'p1'), ('m1', 1, 1, 'p2'), ('m1', 2, 0, 'g1'), ('m1', 3, 1, 'g2');
+          INSERT INTO match_sets (match_id, set_index, target, score_a, score_b, winner_team) VALUES ('m1', 0, 41, 44, 20, 0);
+          INSERT INTO ratings (group_id, player_id, theta, rating, uncertainty, sets_rated, updated_at)
+            VALUES ('poli', 'p1', 0.2, 1540, 150, 9, '2026-11-10T12:00:00.000Z');
+          INSERT INTO rating_changes (match_id, player_id, rating_before, rating_after) VALUES ('m1', 'p1', 1500, 1540);
+          INSERT INTO notifications (id, player_id, type, group_id, actor_id) VALUES ('n1', 'p2', 'group_renamed', 'poli', 'p1');
+          INSERT INTO deletion_proposals (id, match_id, proposed_by, status) VALUES ('d1', 'm1', 'p2', 'rejected');
+          INSERT INTO deletion_votes (proposal_id, player_id, vote) VALUES ('d1', 'p1', 'no');
+        `);
+        before = snapshot((sql) => db.prepare(sql).all() as Record<string, unknown>[]);
+      },
+    });
+    const all = async (sql: string) => (await db().prepare(sql).all<Record<string, unknown>>()).results;
+    const after: Record<string, unknown> = {};
+    for (const name of Object.keys(before)) {
+      after[name] = (await all(`SELECT * FROM "${name}" ORDER BY rowid`)).map(({ lfg_push: _, ...row }) => row);
+    }
+    expect(after).toEqual(before);
+    expect((before.players as unknown[]).length).toBe(4);
+    expect(await all("SELECT DISTINCT lfg_push FROM group_members")).toEqual([{ lfg_push: 1 }]);
+
+    // And the app reads it as before.
+    const marco = await login("Marco");
+    expect(marco.me.groups).toMatchObject([{ id: "poli", name: "Poli", rating: 1540, lfgPush: true }]);
+    expect((await board(marco.cookie, "poli"))[0]).toMatchObject({ player: { id: "p1" }, rating: 1540, definitiveRank: 1 });
+  });
+});
+
+describe("pushing to a large compagnia", () => {
+  it("splits the devices into batches, each in a call of its own", async () => {
+    Object.assign(env, await vapidSecrets());
+    const { marco, luca, g } = await table();
+    // Luca has many devices: 45 subscriptions make three batches.
+    const devices = await Promise.all(Array.from({ length: 45 }, (_, i) => Device.create(`luca${i}`)));
+    for (const d of devices) await call("PUT", "/push/subscription", luca.cookie, d.subscription);
+    stubPushService(devices);
+    const batches: number[] = [];
+    env.SELF = {
+      fetch: async (url: string, init: RequestInit) => {
+        batches.push((JSON.parse(init.body as string) as { subscriptions: unknown[] }).subscriptions.length);
+        return app.request(new URL(url).pathname, init, env);
+      },
+    };
+    await call("POST", "/lfg", marco.cookie, { groupId: g.id, present: [marco.me.id] });
+    expect(batches.sort((a, b) => b - a)).toEqual([20, 20, 5]);
+    expect(devices.every((d) => d.titles.length === 1)).toBe(true);
+  });
+
+  it("sends a small compagnia's in one go, without calling itself", async () => {
+    Object.assign(env, await vapidSecrets());
+    const { marco, luca, g } = await table();
+    const phone = await Device.create("luca");
+    await call("PUT", "/push/subscription", luca.cookie, phone.subscription);
+    stubPushService([phone]);
+    env.SELF = { fetch: () => Promise.reject(new Error("should not be called")) };
+    await call("POST", "/lfg", marco.cookie, { groupId: g.id, present: [marco.me.id] });
+    expect(phone.titles).toEqual(["Marco cerca 3 giocatori"]);
+  });
+
+  it("refuses a batch from outside the Worker", async () => {
+    const res = await app.request("/internal/push", { method: "POST", body: "{}" }, env);
+    expect(res.status).toBe(404);
   });
 });

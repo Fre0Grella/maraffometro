@@ -93,7 +93,16 @@ async function savePlace() {
         <p v-if="open" class="missing" role="status">
           <strong>{{ missingText(search.missing) }}</strong>
           <span class="muted"> · scade {{ within(search.expiresAt) }}</span>
-          <span v-if="mine" class="muted"> · chiamati in {{ search.called }}</span>
+          <span v-if="mine" class="muted">
+            ·
+            {{
+              search.called === 0
+                ? "nessuno ha le notifiche attive: la vedono in app"
+                : search.called === 1
+                  ? "notifica a 1 persona"
+                  : `notifica a ${search.called} persone`
+            }}
+          </span>
         </p>
       </section>
 

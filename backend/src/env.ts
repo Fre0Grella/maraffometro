@@ -16,6 +16,11 @@ export type Bindings = {
    */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
+  /**
+   * This Worker, bound to itself: a large batch of pushes is split over
+   * several calls, each with its own CPU budget. Absent locally and in tests.
+   */
+  SELF?: Fetcher;
   /** "local" only under `wrangler dev --env local`; enables the demo sign-in. */
   ENVIRONMENT: string;
 };
