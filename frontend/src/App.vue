@@ -25,6 +25,8 @@ const outbox = useOutbox();
 const qc = useQueryClient();
 
 const onTable = computed(() => route.name === "live");
+/** Not where it would lead nowhere new: the table, starting a match, signing in. */
+const showPlay = computed(() => !["live", "new", "login"].includes(route.name as string));
 const waiting = computed(() => outbox.pending.filter((p) => !p.error).length);
 const refused = computed(() => outbox.pending.filter((p) => p.error).length);
 
@@ -155,25 +157,16 @@ onBeforeUnmount(() => {
 
   <RouterView />
 
-  <nav v-if="!onTable" class="tabbar" aria-label="Navigazione">
-    <RouterLink to="/" class="tab" exact-active-class="on">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M2 21h20M9 21V8h6v13M3 21v-8h6M15 21v-5h6v5" />
-        <path d="m12 2.6.8 1.6 1.8.3-1.3 1.2.3 1.8-1.6-.8-1.6.8.3-1.8-1.3-1.2 1.8-.3z" />
-      </svg>
-      Classifica
-    </RouterLink>
-    <RouterLink :to="live.active ? '/table' : '/new'" class="tab play" :class="{ live: live.active }">
-      <span class="play-disc">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="live.active" d="M8 5v14l11-7z" /><path v-else d="M12 5v14M5 12h14" /></svg>
-      </span>
-      {{ live.active ? "Al tavolo" : "Nuova" }}
-    </RouterLink>
-    <RouterLink to="/matches" class="tab" active-class="on">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="12" height="16" rx="2" /><path d="M8 21h10a2 2 0 0 0 2-2V7" /></svg>
-      Partite
-    </RouterLink>
-  </nav>
+  <!-- Into a match from anywhere. The leaderboard is the logo; all matches are its "Tutte →". -->
+  <RouterLink
+    v-if="showPlay"
+    :to="live.active ? '/table' : '/new'"
+    class="play"
+    :class="{ live: live.active }"
+    :aria-label="live.active ? 'Torna al tavolo' : 'Nuova partita'"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="live.active" d="M8 5v14l11-7z" /><path v-else d="M12 5v14M5 12h14" /></svg>
+  </RouterLink>
 </template>
 
 <style scoped>
@@ -248,46 +241,11 @@ onBeforeUnmount(() => {
     margin: 4px 16px 0;
   }
 }
-.tabbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 10;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: end;
-  padding: 6px 12px calc(8px + env(safe-area-inset-bottom));
-  background: var(--card);
-  border-top: 1px solid var(--line);
-}
-.tab {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 4px 8px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-decoration: none;
-  color: var(--ink-2);
-}
-.tab svg {
-  width: 24px;
-  height: 24px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.tab.on {
-  color: var(--ink);
-}
 .play {
-  color: var(--ink);
-  margin-top: -22px;
-}
-.play-disc {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 10;
   display: grid;
   place-items: center;
   width: 58px;
@@ -296,17 +254,26 @@ onBeforeUnmount(() => {
   background: var(--team-a);
   box-shadow: 0 6px 16px -6px var(--team-a);
   border: 4px solid var(--card);
+  color: #fff;
+  transform: translateX(-50%);
 }
-.play-disc svg {
-  stroke: #fff;
+.play:active {
+  transform: translateX(-50%) scale(0.95);
+}
+.play svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
   stroke-width: 2.6;
+  stroke-linecap: round;
 }
-.play.live .play-disc {
+.play.live {
   background: var(--team-b);
   box-shadow: 0 6px 16px -6px var(--team-b);
 }
-.play.live .play-disc svg {
-  fill: #fff;
+.play.live svg {
+  fill: currentColor;
   stroke: none;
 }
 </style>
