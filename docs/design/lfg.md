@@ -51,9 +51,15 @@ Yes, on Cloudflare's free tier, with three additions:
   Screen, iOS 16.4 or later), and the permission must be asked from a tap.
   In Safari without installing there is no push; the app says so and shows
   the existing install card.
-- **Brave** turns Google's push service off by default, so subscribing
-  fails; the profile then says where to turn it on (desktop: Privacy →
-  "Use Google services for push messaging").
+- **Browsers that behave differently** get their own advice in the profile
+  (`frontend/src/composables/pushHelp.ts`): Brave turns Google's push
+  service off by default (Privacy → "Use Google services for push
+  messaging"); Samsung Internet keeps the site permission in its own
+  settings; DuckDuckGo, Firefox Focus and Opera Mini never receive site
+  notifications; Vivaldi and ungoogled-chromium can't be told from Chrome,
+  so a failure there gets the general advice (private window, those
+  browsers, another browser). Once on: "Non arrivano?" points at the
+  phone's notification and battery settings.
 - **Free Worker limits per request**: 50 outgoing requests and 10 ms of
   CPU. Each push is one outgoing request and about 2 ms of crypto
   (measured: `test/push.bench.ts`, and ~9 ms more for a request with one
