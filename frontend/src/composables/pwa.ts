@@ -11,6 +11,15 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+/**
+ * Brave, which turns off Google's push service unless the user allows it
+ * (desktop: Settings → Privacy → "Use Google services for push messaging").
+ */
+export async function isBrave(): Promise<boolean> {
+  const brave = (navigator as Navigator & { brave?: { isBrave(): Promise<boolean> } }).brave;
+  return (await brave?.isBrave().catch(() => false)) ?? false;
+}
+
 /** Chrome/Edge/Android hand this over once the app is installable. */
 export const installEvent = ref<InstallPromptEvent | null>(null);
 

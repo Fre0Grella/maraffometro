@@ -362,7 +362,7 @@ describe("pushing to a large compagnia", () => {
   it("splits the devices into batches, each in a call of its own", async () => {
     Object.assign(env, await vapidSecrets());
     const { marco, luca, g } = await table();
-    // Luca has many devices: 45 subscriptions make three batches.
+    // Luca has many devices: 45 subscriptions make 15 batches of 3.
     const devices = await Promise.all(Array.from({ length: 45 }, (_, i) => Device.create(`luca${i}`)));
     for (const d of devices) await call("PUT", "/push/subscription", luca.cookie, d.subscription);
     stubPushService(devices);
@@ -374,7 +374,7 @@ describe("pushing to a large compagnia", () => {
       },
     };
     await call("POST", "/lfg", marco.cookie, { groupId: g.id, present: [marco.me.id] });
-    expect(batches.sort((a, b) => b - a)).toEqual([20, 20, 5]);
+    expect(batches).toEqual(Array(15).fill(3));
     expect(devices.every((d) => d.titles.length === 1)).toBe(true);
   });
 

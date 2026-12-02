@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import type { MyGroupDTO } from "@maraffometro/shared";
 import { useGroupCalls } from "@/api/queries";
 import { disablePush, enablePush, pushState } from "@/composables/push";
+import { isBrave } from "@/composables/pwa";
 import ToggleSwitch from "./ToggleSwitch.vue";
 
 /** The profile's notification settings: this phone, then each compagnia. */
@@ -10,17 +11,20 @@ const props = defineProps<{ groups: MyGroupDTO[] }>();
 
 const calls = useGroupCalls();
 const busy = ref(false);
-const failed = ref(false);
+/** Why turning them on failed, said so the player can act on it; null when it didn't. */
+const failed = ref<string | null>(null);
 const deviceOn = computed(() => pushState.value === "on");
 const canSwitch = computed(() => pushState.value === "on" || pushState.value === "off");
 
 async function toggleDevice() {
   busy.value = true;
-  failed.value = false;
+  failed.value = null;
   try {
     await (deviceOn.value ? disablePush() : enablePush());
   } catch {
-    failed.value = true;
+    failed.value = (await isBrave())
+      ? "Brave blocca le notifiche: in Impostazioni → Privacy e sicurezza attiva «Usa i servizi Google per i messaggi push», riavvia Brave e riprova. Su Android, consenti le notifiche al sito e a Brave."
+      : "Non sono riuscito ad attivarle, riprova.";
   } finally {
     busy.value = false;
   }
@@ -41,7 +45,7 @@ const NOTES: Partial<Record<typeof pushState.value, string>> = {
       <small class="muted">Quando qualcuno cerca chi manca al tavolo.</small>
     </ToggleSwitch>
     <p v-if="NOTES[pushState]" class="note muted">{{ NOTES[pushState] }}</p>
-    <p v-if="failed" class="note error">Non sono riuscito ad attivarle, riprova.</p>
+    <p v-if="failed" class="note error">{{ failed }}</p>
     <template v-if="props.groups.length">
       <ToggleSwitch
         v-for="g in props.groups"

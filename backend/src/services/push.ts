@@ -37,12 +37,20 @@ export async function deleteSubscription(db: D1Database, playerId: string, endpo
   await db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ? AND player_id = ?").bind(endpoint, playerId).run();
 }
 
+/** CPU a Worker call gets on the free plan. */
+const CPU_BUDGET_MS = 10;
+/** What a call costs before any push: start-up, D1 rows, JSON (production reads: 1–6 ms). */
+const CALL_OVERHEAD_MS = 4;
+/** One push: encryption and VAPID signature (test/push.bench.ts: 1.7 ms mean, 3.7 ms p99). */
+const PUSH_COST_MS = 2;
+
 /**
- * Pushes per Worker call. Each costs some CPU (encryption) and one outgoing
- * request, and a call on the free plan gets 10 ms of CPU and 50 requests:
- * 20 stays well inside both, and covers a usual compagnia in one go.
+ * Pushes per Worker call, from the measurements above: (10 − 4) / 2 = 3.
+ * More calls cost nothing that matters (100k a day on the free plan), so
+ * this errs small. Re-measure with `npm run bench -w backend` and `wrangler
+ * tail` (cpuTime) before changing it.
  */
-export const PUSH_BATCH_SIZE = 20;
+export const PUSH_BATCH_SIZE = Math.max(1, Math.floor((CPU_BUDGET_MS - CALL_OVERHEAD_MS) / PUSH_COST_MS));
 
 /** Where a batch is sent when the Worker calls itself; only that binding reaches it. */
 export const PUSH_BATCH_PATH = "/internal/push";

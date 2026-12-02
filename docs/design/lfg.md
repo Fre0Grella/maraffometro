@@ -51,14 +51,19 @@ Yes, on Cloudflare's free tier, with three additions:
   Screen, iOS 16.4 or later), and the permission must be asked from a tap.
   In Safari without installing there is no push; the app says so and shows
   the existing install card.
+- **Brave** turns Google's push service off by default, so subscribing
+  fails; the profile then says where to turn it on (desktop: Privacy →
+  "Use Google services for push messaging").
 - **Free Worker limits per request**: 50 outgoing requests and 10 ms of
-  CPU. Each push is one outgoing request and a fraction of a millisecond of
-  crypto. Devices are sent in **batches of 20** (`PUSH_BATCH_SIZE`): a usual
-  compagnia is one batch, sent right there; a larger one is split, and each
+  CPU. Each push is one outgoing request and about 2 ms of crypto
+  (measured: `test/push.bench.ts`, and ~9 ms more for a request with one
+  push in production). Devices are sent in **batches of 3**
+  (`PUSH_BATCH_SIZE`): up to 3 phones go right there; more are split, and each
   batch goes to a separate call of the Worker to itself (the `SELF` service
   binding, route `/internal/push`, which the Pages proxy never forwards and
   which needs a token derived from the Worker's secret), each with its own
-  budget. The real CPU time per push is checked after deploying.
+  budget. Batches of 20 were the first choice; the production
+  measurement brought it down to 3.
 - **Pushes are sent after the answer** (`waitUntil`), so starting a search
   answers at once even if a push service is slow.
 
