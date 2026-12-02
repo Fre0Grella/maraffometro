@@ -37,7 +37,7 @@
   compagnie the viewer shares with the player, so one link doesn't show
   where else someone plays.
 - **Current compagnia** (for viewing): the one the Classifica and Partite
-  tabs show. Stored on the device; set by the switcher, by joining, and by
+  pages show. Stored on the device; set by the switcher, by joining, and by
   opening any of its matches, and (signed out, or not a member) by opening
   its link. Until set, the one of the player's latest match; with none of
   their own, the last one whose link was opened on the device.
@@ -113,7 +113,7 @@ current one's name in place of "Maraffometro", as a switcher listing each
 compagnia with its head count, the player's rating there, and a link to its
 page.
 
-The current compagnia applies to every tab, so they never show two
+The current compagnia applies to every page, so they never show two
 different compagnie side by side. Opening a match makes its compagnia the
 current one, so sending a match lands on the leaderboard it changed.
 
