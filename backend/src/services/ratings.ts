@@ -142,10 +142,13 @@ export async function leaderboard(db: D1Database, groupId: string): Promise<Lead
 
   // Everyone is ranked from their first finished set; below PROVISIONAL_SETS
   // the position is flagged provisional, and the app shows it as such.
+  // definitiveRank counts only the others, for the board that hides them.
+  let definitive = 0;
   return results.map((r, i) => {
     const provisional = r.sets_rated < PROVISIONAL_SETS;
     return {
       rank: i + 1,
+      definitiveRank: provisional ? null : ++definitive,
       player: toPlayerDTO(r),
       rating: Math.round(r.rating),
       uncertainty: Math.round(r.uncertainty),

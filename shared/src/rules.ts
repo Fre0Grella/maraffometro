@@ -31,6 +31,14 @@ export function teamOfSeat(seat: Seat): Team {
   return (seat % 2) as Team;
 }
 
+/** The two pairs at a table, by seat: 0 and 2 against 1 and 3. */
+export function pairsOf<T>(seats: readonly [T, T, T, T]): [[T, T], [T, T]] {
+  return [
+    [seats[0], seats[2]],
+    [seats[1], seats[3]],
+  ];
+}
+
 export function otherTeam(team: Team): Team {
   return (1 - team) as Team;
 }

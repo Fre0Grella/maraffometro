@@ -103,7 +103,14 @@ export function newClaimCode(): string {
  * still count; signing in again with Google starts a brand-new profile.
  */
 export async function deleteAccount(db: D1Database, playerId: string): Promise<void> {
-  await db.prepare("DELETE FROM notifications WHERE player_id = ?").bind(playerId).run();
+  await db.batch([
+    db.prepare("DELETE FROM notifications WHERE player_id = ?").bind(playerId),
+    // Where they are and what they wrote is personal; nothing else depends on it.
+    db.prepare("DELETE FROM push_subscriptions WHERE player_id = ?").bind(playerId),
+    db.prepare("DELETE FROM lfg_replies WHERE player_id = ?").bind(playerId),
+    db.prepare("DELETE FROM lfg_searches WHERE searcher_id = ?").bind(playerId),
+    db.prepare("DELETE FROM live_matches WHERE recorder_id = ?").bind(playerId),
+  ]);
   await db
     .prepare(
       `UPDATE players SET google_sub = NULL, email = NULL, picture_url = NULL, name = 'Deleted player',

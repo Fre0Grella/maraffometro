@@ -51,8 +51,8 @@ interface HandRow {
 /**
  * Stores a match that has already passed `matchProblem`, in `groupId`, and
  * makes its four players members of that compagnia. One batch, so it lands
- * whole or not at all (`before` goes in it too: creating the compagnia the
- * match starts), and one statement per table however long the match: D1 on
+ * whole or not at all (`alongside` goes in it too, first: creating the
+ * compagnia the match starts, ending its in-progress row), and one statement per table however long the match: D1 on
  * the Free plan allows 50 queries per request, and a best-of-three has
  * thirty-odd hands.
  */
@@ -61,7 +61,7 @@ export async function insertMatch(
   match: MatchSubmitDTO,
   recordedBy: string,
   groupId: string,
-  before: D1PreparedStatement[] = [],
+  alongside: D1PreparedStatement[] = [],
 ): Promise<void> {
   const result = scoreMatch(match);
   const seats = match.seats.map((player, seat) => ({ seat, player }));
@@ -77,7 +77,7 @@ export async function insertMatch(
   });
 
   await db.batch([
-    ...before,
+    ...alongside,
     db
       .prepare(
         "INSERT INTO matches (id, group_id, played_at, recorded_by, sets_won_a, sets_won_b, winner_team) VALUES (?, ?, ?, ?, ?, ?, ?)",

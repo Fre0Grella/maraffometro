@@ -94,13 +94,14 @@ interface MyGroupRow extends GroupRow {
   member_count: number;
   last_played_at: string | null;
   rating: number | null;
+  lfg_push: 0 | 1;
 }
 
 /** The compagnie a player is in, with what the switcher and the default rule need. */
 export async function myGroups(db: D1Database, playerId: string): Promise<MyGroupDTO[]> {
   const { results } = await db
     .prepare(
-      `SELECT g.*,
+      `SELECT g.*, gm.lfg_push,
          (SELECT COUNT(*) FROM group_members x JOIN players p ON p.id = x.player_id
            WHERE x.group_id = g.id AND x.removed_at IS NULL AND p.deleted_at IS NULL) AS member_count,
          (SELECT MAX(m.played_at) FROM matches m JOIN match_players mp ON mp.match_id = m.id
@@ -118,6 +119,7 @@ export async function myGroups(db: D1Database, playerId: string): Promise<MyGrou
     createdAt: g.created_at,
     lastPlayedAt: g.last_played_at,
     rating: g.rating === null ? null : Math.round(g.rating),
+    lfgPush: g.lfg_push === 1,
   }));
 }
 
@@ -149,7 +151,7 @@ export async function pickablePlayers(db: D1Database, viewerId: string): Promise
   return results.map((r) => ({ ...toPlayerDTO(r), groupIds: JSON.parse(r.group_ids) as string[] }));
 }
 
-export interface SeatCheck {
+interface SeatCheck {
   id: string;
   google_sub: string | null;
   created_by: string | null;
@@ -161,7 +163,7 @@ export interface SeatCheck {
 }
 
 /** What it takes to decide whether the recorder may seat these players in `groupId`. */
-export async function checkSeats(
+async function checkSeats(
   db: D1Database,
   seats: readonly string[],
   recorderId: string,
@@ -180,8 +182,31 @@ export async function checkSeats(
 }
 
 /** A seated player is someone the recorder plays with, or a guest of theirs. */
-export function maySeat(p: SeatCheck, recorderId: string): boolean {
+function maySeat(p: SeatCheck, recorderId: string): boolean {
   return p.id === recorderId || p.shares === 1 || (p.google_sub === null && p.created_by === recorderId);
+}
+
+/**
+ * Why the recorder can't put these players at a table of `groupId` (null: a
+ * compagnia being created with the match), or null if they can. The one rule
+ * for recording a match, reporting one in progress, and looking for players.
+ */
+export async function seatProblem(
+  db: D1Database,
+  seats: readonly string[],
+  recorderId: string,
+  groupId: string | null,
+): Promise<"unknown_player" | "player_removed" | "seat_forbidden" | null> {
+  const seated = await checkSeats(db, seats, recorderId, groupId);
+  if (seated.length !== new Set(seats).size) return "unknown_player";
+  if (seated.some((p) => p.removed_here)) return "player_removed";
+  if (!seated.every((p) => maySeat(p, recorderId))) return "seat_forbidden";
+  return null;
+}
+
+/** Why a player can't act as a member of a compagnia, or null if they can. */
+export function membershipProblem(m: Membership): "removed_from_group" | "not_a_member" | null {
+  return m === "removed" ? "removed_from_group" : m === "none" ? "not_a_member" : null;
 }
 
 /** The compagnie both are in that the viewer may look at: all of the player's for an admin. */

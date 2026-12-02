@@ -5,6 +5,7 @@ import {
   nextManoSeat,
   scoreMatch,
   scoreSet,
+  type LiveMatchSubmitDTO,
   type MatchSubmitDTO,
   type PlayerDTO,
   type Seat,
@@ -144,6 +145,24 @@ export const useLiveMatch = defineStore("live", () => {
     };
   }
 
+  /**
+   * What the home pages show while the match is played; null when it can't
+   * be shown (its compagnia only starts when the match is sent).
+   */
+  function toLiveReport(): LiveMatchSubmitDTO | null {
+    const s = state.value;
+    if (!s?.groupId || s.newGroup) return null;
+    const set = currentSet.value;
+    return {
+      groupId: s.groupId,
+      playedAt: s.playedAt,
+      seats: s.seats.map((p) => p.id) as LiveMatchSubmitDTO["seats"],
+      setsWon: matchResult.value!.setsWon,
+      current: set ? { target: set.target, points: currentResult.value!.score } : null,
+      hands: handCount.value,
+    };
+  }
+
   function discard() {
     state.value = null;
   }
@@ -162,6 +181,7 @@ export const useLiveMatch = defineStore("live", () => {
     nextSet,
     undo,
     toSubmission,
+    toLiveReport,
     discard,
   };
 });

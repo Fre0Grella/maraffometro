@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { MatchSummaryDTO } from "@maraffometro/shared";
+import { pairsOf, type MatchSummaryDTO } from "@maraffometro/shared";
 import PlayerAvatar from "./PlayerAvatar.vue";
 
 const props = defineProps<{ match: MatchSummaryDTO; viewpoint?: string }>();
 
-const teams = computed(() => [
-  [props.match.seats[0], props.match.seats[2]],
-  [props.match.seats[1], props.match.seats[3]],
-]);
+const teams = computed(() => pairsOf(props.match.seats));
 
 /** When shown on a player's page, from that player's side: won, lost or level. */
 const outcome = computed(() => {

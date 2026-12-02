@@ -16,6 +16,10 @@
       "migrations_dir": "migrations"
     }
   ],
+  // The Worker bound to itself: a large batch of pushes is split over
+  // several calls, each with its own CPU budget (services/push.ts). Not
+  // inherited by env.local, where batches simply go one after another.
+  "services": [{ "binding": "SELF", "service": "maraffometro-api" }],
   "vars": {
     "ENVIRONMENT": "production",
     "FRONTEND_URL": "https://maraffometro.pages.dev"

@@ -36,7 +36,17 @@ export const API_ERRORS = {
   proposal_open: [409, "A deletion proposal for this match is already open"],
   match_deleted: [409, "This match has already been deleted"],
   no_open_proposal: [404, "There is no open deletion proposal for this match"],
+  live_not_recorder: [403, "Someone else is scoring this match"],
+  lfg_not_found: [404, "No such search"],
+  lfg_closed: [409, "This search is over"],
+  lfg_not_searcher: [403, "Only whoever started the search can do this"],
+  lfg_own_search: [400, "You can't answer your own search"],
+  lfg_table_full: [409, "The table is already full"],
+  lfg_not_available: [400, "Only someone who said they're coming can be taken"],
+  lfg_needs_a_seat: [400, "A search needs one to three players at the table, you included"],
+  push_unavailable: [503, "Notifications are not configured on this server"],
   google_not_configured: [500, "Google sign-in is not configured (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)"],
+  not_found: [404, "Not found"],
   server_error: [500, "Server error"],
 } as const satisfies Record<string, readonly [ContentfulStatusCode, string]>;
 

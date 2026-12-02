@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect } from "vue";
-import { useRouter } from "vue-router";
+import { computed, ref, watch, watchEffect } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { SET_TARGETS, suggestGroup, teamOfSeat, type PlayerDTO, type Seat, type SetTarget } from "@maraffometro/shared";
-import { useMe, usePlayers } from "@/api/queries";
+import { useMe, usePlayers, useSearch } from "@/api/queries";
+import { online } from "@/composables/pwa";
 import { useCurrentGroup } from "@/composables/group";
 import { useLiveMatch, type MatchGroup } from "@/stores/live";
 import BottomSheet from "@/components/BottomSheet.vue";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
 import PlayerPicker from "@/components/PlayerPicker.vue";
+import LfgStartSheet from "@/components/LfgStartSheet.vue";
 
+const route = useRoute();
 const router = useRouter();
 const live = useLiveMatch();
 const { data: me } = useMe();
@@ -84,6 +87,27 @@ function rotatePairs() {
   const s = seats.value;
   [s[1], s[2]] = [s[2]!, s[1]!];
 }
+
+// ── Looking for who's missing ───────────────────────────────────────────
+// With empty seats, the players already at the table call the compagnia.
+// See docs/design/lfg.md.
+const searching = ref(false);
+/** The player is seated, a seat is free, and the compagnia exists (a new one starts only with its first match). */
+const canSearch = computed(() => meSeated.value && !ready.value && !!pickerGroup.value);
+
+// Back from a full search (`?lfg=`): its table, in its compagnia.
+// Applied once: a later refetch must not undo seats moved by hand.
+const fromSearch = useSearch(() => (typeof route.query.lfg === "string" ? route.query.lfg : undefined));
+const stopPrefill = watch(
+  () => fromSearch.data.value,
+  (s) => {
+    if (!s?.mine || s.status !== "full") return;
+    seats.value = s.seats.map((x) => x.player);
+    picked.value = { groupId: s.group.id };
+    queueMicrotask(() => stopPrefill());
+  },
+  { immediate: true },
+);
 
 function start() {
   if (!ready.value) return;
@@ -161,6 +185,12 @@ function start() {
 
       <p v-if="ready && !meSeated" class="error">Per registrare la partita devi essere seduto al tavolo.</p>
       <button class="btn block go" :disabled="!ready || !meSeated" @click="start">Si gioca</button>
+      <template v-if="canSearch">
+        <button class="btn block ghost search" :disabled="!online" @click="searching = true">Cerca chi manca</button>
+        <p class="muted hint">
+          {{ online ? "Avvisa la compagnia che mancano giocatori." : "Serve la connessione per cercare giocatori." }}
+        </p>
+      </template>
     </template>
 
     <BottomSheet :open="choosingGroup" title="In quale compagnia?" @close="choosingGroup = false">
@@ -182,6 +212,15 @@ function start() {
       </form>
       <p class="muted hint">Nasce con questa partita: chi siede al tavolo ne fa parte.</p>
     </BottomSheet>
+
+    <LfgStartSheet
+      v-if="pickerGroup"
+      :open="searching"
+      :group-id="pickerGroup"
+      :group-name="groupLabel"
+      :present="seatedIds"
+      @close="searching = false"
+    />
 
     <PlayerPicker
       :open="picking !== null"
@@ -406,6 +445,9 @@ h1 {
 }
 .hint {
   font-size: 0.85rem;
+}
+.search {
+  margin-top: 10px;
 }
 .go {
   margin-top: 18px;

@@ -43,6 +43,8 @@ export interface MyGroupDTO extends GroupRefDTO {
   lastPlayedAt: string | null;
   /** The caller's rating in it; null before their first finished set there. */
   rating: number | null;
+  /** The caller gets a push when someone in it looks for players. */
+  lfgPush: boolean;
 }
 
 export interface GroupCreateDTO {
@@ -95,6 +97,8 @@ export interface ClaimCodeDTO {
 export interface LeaderboardEntryDTO {
   /** Position by rating, 1-based, provisional players included. */
   rank: number;
+  /** Position among non-provisional players only; null when provisional. */
+  definitiveRank: number | null;
   player: PlayerDTO;
   /** Elo-like scale, 1500 is the group average. */
   rating: number;
@@ -258,4 +262,79 @@ export interface PlayerStatsDTO {
   /** Last matches, newest first: W, L or D. */
   form: ("W" | "L" | "D")[];
   recentMatches: MatchSummaryDTO[];
+}
+
+// ── Matches in progress ────────────────────────────────────────────────────
+
+/** What the scorekeeper's phone reports while a match is played; display only. */
+export interface LiveSnapshotDTO {
+  setsWon: [number, number];
+  /** The set being played; null between sets. */
+  current: { target: SetTarget; points: [number, number] } | null;
+  hands: number;
+}
+
+export interface LiveMatchSubmitDTO extends LiveSnapshotDTO {
+  groupId: string;
+  playedAt: string;
+  /** Player ids by seat. */
+  seats: [string, string, string, string];
+}
+
+export interface LiveMatchDTO extends LiveSnapshotDTO {
+  id: string;
+  groupId: string;
+  seats: [PlayerDTO, PlayerDTO, PlayerDTO, PlayerDTO];
+  recorder: PlayerDTO;
+  startedAt: string;
+  updatedAt: string;
+}
+
+// ── Looking for players ────────────────────────────────────────────────────
+
+export type LfgStatus = "open" | "full" | "stopped" | "expired";
+export type LfgAnswer = "yes" | "later" | "no";
+
+export interface LfgCreateDTO {
+  groupId: string;
+  /** Who is at the table already, the searcher included; 1 to 3 players. */
+  present: string[];
+  place?: string;
+  minutes?: number;
+}
+
+export interface LfgReplyDTO {
+  answer: LfgAnswer | null;
+  etaMinutes: number | null;
+  comment: string | null;
+}
+
+export interface LfgSeatDTO {
+  player: PlayerDTO;
+  /** Taken from the answers, rather than present at the start. */
+  taken: boolean;
+}
+
+export interface LfgReplyEntryDTO extends LfgReplyDTO {
+  player: PlayerDTO;
+  updatedAt: string;
+  taken: boolean;
+}
+
+export interface LfgDTO {
+  id: string;
+  group: GroupRefDTO;
+  searcher: PlayerDTO;
+  place: string | null;
+  status: LfgStatus;
+  /** Seats still empty. */
+  missing: number;
+  seats: LfgSeatDTO[];
+  replies: LfgReplyEntryDTO[];
+  /** How many got the push when it started. */
+  called: number;
+  createdAt: string;
+  expiresAt: string;
+  /** The caller started it. */
+  mine: boolean;
 }

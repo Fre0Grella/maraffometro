@@ -5,3 +5,9 @@ GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 # Emails that may void any match. Demo players are <name>@demo.local.
 ADMIN_EMAILS=
+# Web Push (notifications for "Cerca chi manca"). Optional: without them the
+# app offers no notifications. Generate a pair with:
+#   node -e 'const{generateKeyPairSync:g}=require("crypto");const k=g("ec",{namedCurve:"P-256"});const p=k.publicKey.export({format:"jwk"});console.log("VAPID_PUBLIC_KEY="+Buffer.concat([Buffer.from([4]),Buffer.from(p.x,"base64url"),Buffer.from(p.y,"base64url")]).toString("base64url")+"
+VAPID_PRIVATE_KEY="+k.privateKey.export({format:"jwk"}).d)'
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=

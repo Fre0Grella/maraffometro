@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import type { NotificationDTO } from "@maraffometro/shared";
 import { useMarkNotificationsRead, useMe, useNotifications } from "@/api/queries";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
+import { ago } from "@/composables/time";
 
 const router = useRouter();
 const { data, isLoading, error } = useNotifications(true);
@@ -12,15 +13,6 @@ const { data: me } = useMe();
 const items = computed(() => data.value?.items ?? []);
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
-
-function ago(iso: string): string {
-  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60_000);
-  if (minutes < 1) return "adesso";
-  if (minutes < 60) return `${minutes} min fa`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h fa`;
-  return new Date(iso).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
-}
 
 function text(n: NotificationDTO): string {
   const match = n.match ? `la partita di ${day(n.match.playedAt)}` : "una partita";

@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { useClaim, useDeleteAccount, useLogout, useMe, useUpdateProfile } from "@/api/queries";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
 import AppFooter from "@/components/AppFooter.vue";
+import PushSettings from "@/components/PushSettings.vue";
 
 const router = useRouter();
 const { data: me } = useMe();
@@ -81,6 +82,9 @@ async function doLogout() {
         </li>
       </ul>
     </template>
+
+    <h2 class="section-title">Notifiche</h2>
+    <PushSettings :groups="me.groups" />
 
     <form class="form" @submit.prevent="save">
       <label class="field">

@@ -44,6 +44,12 @@ jobs:
       - run: npm install -g npm@11.19.1
       - run: npm ci
 
+      # The database as it was before this deploy, restorable for 7 days with
+      # `wrangler d1 time-travel restore maraffometro-db --bookmark=<this>`.
+      - name: Record a restore point
+        working-directory: backend
+        run: npx wrangler d1 time-travel info maraffometro-db --env=""
+
       - name: Apply D1 migrations
         working-directory: backend
         run: npx wrangler d1 migrations apply maraffometro-db --remote --env=""
@@ -56,11 +62,14 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
         run: |
           npx wrangler deploy --minify --env=""
           node -e '
             const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, JWT_SECRET, ADMIN_EMAILS = "" } = process.env;
-            const secrets = { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, JWT_SECRET, ADMIN_EMAILS };
+            const { VAPID_PUBLIC_KEY = "", VAPID_PRIVATE_KEY = "" } = process.env;
+            const secrets = { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, JWT_SECRET, ADMIN_EMAILS, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY };
             require("fs").writeFileSync("/tmp/secrets.json", JSON.stringify(secrets));
           '
           npx wrangler secret bulk /tmp/secrets.json --env=""
