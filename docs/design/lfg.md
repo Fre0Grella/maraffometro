@@ -61,15 +61,18 @@ Yes, on Cloudflare's free tier, with three additions:
   browsers, another browser). Once on: "Non arrivano?" points at the
   phone's notification and battery settings.
 - **Free Worker limits per request**: 50 outgoing requests and 10 ms of
-  CPU. Each push is one outgoing request and about 2 ms of crypto
-  (measured: `test/push.bench.ts`, and ~9 ms more for a request with one
-  push in production). Devices are sent in **batches of 3**
-  (`PUSH_BATCH_SIZE`): up to 3 phones go right there; more are split, and each
-  batch goes to a separate call of the Worker to itself (the `SELF` service
+  CPU. Each push is one outgoing request and about 2 ms of CPU for the
+  crypto (measured with `process.cpuUsage`: 1.7 ms to encrypt, 0.3 ms to
+  sign; `test/push.bench.ts`). Measured in production with `wrangler tail`:
+  starting a search already costs 9–18 ms with no push at all, reads 1–8 ms;
+  Cloudflare let all of it through, but pushes are kept out of that request
+  anyway. Devices go in **batches of 3** (`PUSH_BATCH_SIZE`, worked out as
+  (10 − 4) / 2 from those numbers), and every batch, even the only one,
+  goes to a separate call of the Worker to itself (the `SELF` service
   binding, route `/internal/push`, which the Pages proxy never forwards and
   which needs a token derived from the Worker's secret), each with its own
-  budget. Batches of 20 were the first choice; the production
-  measurement brought it down to 3.
+  budget. Batches of 20 were the first choice; the measurements brought it
+  down to 3.
 - **Pushes are sent after the answer** (`waitUntil`), so starting a search
   answers at once even if a push service is slow.
 

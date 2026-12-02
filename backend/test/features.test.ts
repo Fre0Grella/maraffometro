@@ -378,14 +378,21 @@ describe("pushing to a large compagnia", () => {
     expect(devices.every((d) => d.titles.length === 1)).toBe(true);
   });
 
-  it("sends a small compagnia's in one go, without calling itself", async () => {
+  it("sends a small compagnia's as one batch, still in a call of its own", async () => {
     Object.assign(env, await vapidSecrets());
     const { marco, luca, g } = await table();
     const phone = await Device.create("luca");
     await call("PUT", "/push/subscription", luca.cookie, phone.subscription);
     stubPushService([phone]);
-    env.SELF = { fetch: () => Promise.reject(new Error("should not be called")) };
+    let calls = 0;
+    env.SELF = {
+      fetch: async (url: string, init: RequestInit) => {
+        calls++;
+        return app.request(new URL(url).pathname, init, env);
+      },
+    };
     await call("POST", "/lfg", marco.cookie, { groupId: g.id, present: [marco.me.id] });
+    expect(calls).toBe(1);
     expect(phone.titles).toEqual(["Marco cerca 3 giocatori"]);
   });
 
