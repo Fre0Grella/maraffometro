@@ -56,11 +56,14 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
         run: |
           npx wrangler deploy --minify --env=""
           node -e '
             const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, JWT_SECRET, ADMIN_EMAILS = "" } = process.env;
-            const secrets = { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, JWT_SECRET, ADMIN_EMAILS };
+            const { VAPID_PUBLIC_KEY = "", VAPID_PRIVATE_KEY = "" } = process.env;
+            const secrets = { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, JWT_SECRET, ADMIN_EMAILS, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY };
             require("fs").writeFileSync("/tmp/secrets.json", JSON.stringify(secrets));
           '
           npx wrangler secret bulk /tmp/secrets.json --env=""

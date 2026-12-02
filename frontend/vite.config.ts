@@ -26,6 +26,7 @@ export default defineConfig({
      * basement canteen. API reads go network-first and fall back to the last
      * answer, which is what lets the player picker and the session work
      * offline. Finished matches wait in the outbox (stores/outbox.ts).
+     * Push notifications are handled by public/push-sw.js.
      */
     VitePWA({
       // Ask before swapping versions: a silent reload mid-match would be rude.
@@ -60,6 +61,8 @@ export default defineConfig({
         // The API and the Google sign-in must always reach the network.
         navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
         cleanupOutdatedCaches: true,
+        // Web Push: showing a notification and opening the page it's about.
+        importScripts: ["/push-sw.js"],
         runtimeCaching: [
           {
             urlPattern: ({ url, request }) => request.method === "GET" && url.pathname.startsWith("/api/v1/"),

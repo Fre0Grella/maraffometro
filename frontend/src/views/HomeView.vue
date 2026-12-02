@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { useLeaderboard, useMatches, useMe } from "@/api/queries";
+import { useLeaderboard, useLiveMatches, useMatches, useMe, useOpenSearches } from "@/api/queries";
 import { useCurrentGroup } from "@/composables/group";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
 import MatchCard from "@/components/MatchCard.vue";
 import BottomSheet from "@/components/BottomSheet.vue";
 import AppFooter from "@/components/AppFooter.vue";
 import InstallCard from "@/components/InstallCard.vue";
+import { useBoardView } from "@/leaderboard/useBoardView";
+import { useLiveMatch } from "@/stores/live";
+import LfgCard from "@/components/LfgCard.vue";
+import LiveMatchCard from "@/components/LiveMatchCard.vue";
+import PushPrompt from "@/components/PushPrompt.vue";
 
 const { data: me } = useMe();
 const { current } = useCurrentGroup();
@@ -15,10 +20,16 @@ const { data: board, isLoading, error } = useLeaderboard(groupId);
 const { data: matches } = useMatches(groupId, 3);
 const explain = ref(false);
 
-const anyProvisional = computed(() => (board.value ?? []).some((e) => e.provisional));
-/** Podium colours only once a position is for real. */
-const podium = (rank: number, provisional: boolean) =>
-  !provisional && rank <= 3 ? ["", "gold", "silver", "bronze"][rank] : "";
+// Happening now: matches being played, and (for members) searches for players.
+const isMember = computed(() => !!me.value?.groups.some((g) => g.id === groupId.value));
+const { data: liveMatches } = useLiveMatches(groupId);
+const { data: searches } = useOpenSearches(groupId, isMember);
+const scoringHere = useLiveMatch();
+
+const boardView = useBoardView(board, () => me.value?.id);
+const { shown, offered, view, hidden } = boardView;
+/** The dashed-rank legend, only while a dashed rank is on screen. */
+const anyProvisionalShown = computed(() => shown.value.some((s) => s.entry.provisional));
 </script>
 
 <template>
@@ -29,6 +40,12 @@ const podium = (rank: number, provisional: boolean) =>
     </div>
 
     <InstallCard />
+    <PushPrompt v-if="isMember" />
+
+    <section v-if="searches?.length || liveMatches?.length" class="now" aria-label="Adesso">
+      <LfgCard v-for="s in searches" :key="s.id" :search="s" />
+      <LiveMatchCard v-for="m in liveMatches" :key="m.id" :match="m" :mine="m.id === scoringHere.state?.id" />
+    </section>
 
     <section v-if="me === null && !current" class="empty card">
       <h2>La classifica della tua compagnia</h2>
@@ -58,19 +75,24 @@ const podium = (rank: number, provisional: boolean) =>
     </section>
 
     <template v-else>
+      <div v-if="offered" class="view-switch" role="radiogroup" aria-label="Chi mostrare in classifica">
+        <button role="radio" :aria-checked="view === 'definitive'" @click="boardView.choose('definitive')">
+          Definitivi
+        </button>
+        <button role="radio" :aria-checked="view === 'all'" @click="boardView.choose('all')">
+          Tutti
+          <small v-if="view === 'definitive'">({{ hidden === 1 ? "1 provvisorio" : `${hidden} provvisori` }})</small>
+        </button>
+      </div>
       <ol class="board card">
         <li
-          v-for="e in board"
+          v-for="{ entry: e, rank, podium } in shown"
           :key="e.player.id"
           :class="{ mine: e.player.id === me?.id, provisional: e.provisional }"
         >
           <RouterLink :to="`/players/${e.player.id}`" class="row">
-            <span
-              class="rank num"
-              :class="podium(e.rank, e.provisional)"
-              :title="e.provisional ? 'Posizione provvisoria' : undefined"
-            >
-              {{ e.rank }}
+            <span class="rank num" :class="podium" :title="e.provisional ? 'Posizione provvisoria' : undefined">
+              {{ rank }}
             </span>
             <PlayerAvatar :player="e.player" :size="40" />
             <span class="who">
@@ -93,7 +115,7 @@ const podium = (rank: number, provisional: boolean) =>
           </RouterLink>
         </li>
       </ol>
-      <p v-if="anyProvisional" class="legend muted">
+      <p v-if="anyProvisionalShown" class="legend muted">
         <span class="rank-sample num">4</span> posizione provvisoria: diventa definitiva dopo 8 set giocati.
       </p>
     </template>
@@ -246,6 +268,39 @@ h1 {
   height: 22px;
   font-size: 0.75rem;
   font-weight: 800;
+  color: var(--ink-2);
+}
+.now {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.view-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 10px;
+  border-radius: 999px;
+  background: var(--paper-2);
+}
+.view-switch button {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.view-switch button[aria-checked="true"] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.view-switch small {
+  font-weight: 600;
   color: var(--ink-2);
 }
 .delta {

@@ -1,27 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { installEvent, isIos, promptInstall, standalone } from "@/composables/pwa";
+import { readStored, writeStored } from "@/composables/storage";
 
 const DISMISS_KEY = "maraffometro.install-dismissed";
 
-function wasDismissed(): boolean {
-  try {
-    return localStorage.getItem(DISMISS_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-const dismissed = ref(wasDismissed());
+const dismissed = ref(readStored(DISMISS_KEY) === "1");
 const visible = computed(() => !standalone.value && !dismissed.value && (installEvent.value !== null || isIos));
 
 function dismiss() {
   dismissed.value = true;
-  try {
-    localStorage.setItem(DISMISS_KEY, "1");
-  } catch {
-    // Shown again next time, no harm done.
-  }
+  writeStored(DISMISS_KEY, "1");
 }
 </script>
 

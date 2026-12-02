@@ -11,6 +11,7 @@ import type { AppEnv } from "../env";
 import { isAdmin } from "./access";
 import { requireAuth } from "./auth";
 import { fail } from "./errors";
+import { invalid } from "./validation";
 import {
   GROUP_NAME_MAX,
   addMembers,
@@ -18,6 +19,7 @@ import {
   getGroupBySlug,
   groupDetail,
   membership,
+  membershipProblem,
   registeredMembers,
   toGroupRef,
   type GroupRow,
@@ -28,16 +30,6 @@ import { adminRemove, castRemovalVote, proposeRemoval } from "../services/remova
 const groups = new Hono<AppEnv>();
 
 const nameSchema = z.object({ name: z.string().trim().min(1).max(GROUP_NAME_MAX) });
-
-/** Same shape as every other refusal; see api.ts. */
-const invalid = (
-  result: { success: boolean; error?: { issues: readonly { message: string; path: readonly PropertyKey[] }[] } },
-  c: Context,
-) => {
-  if (result.success) return;
-  const issue = result.error?.issues[0];
-  return fail(c, "invalid_request", issue ? `${issue.path.join(".") || "body"}: ${issue.message}` : undefined);
-};
 
 async function detail(c: Context<AppEnv>, g: GroupRow) {
   return c.json(await groupDetail(c.env.db, g, c.var.playerId, await isAdmin(c)));
@@ -114,6 +106,19 @@ groups.post(
     return c.json({ status: result.status });
   },
 );
+
+/** Whether this compagnia's searches for players push to the caller's devices. */
+groups.put("/:slug/lfg-push", requireAuth, zValidator("json", z.object({ on: z.boolean() }), invalid), async (c) => {
+  const found = await load(c);
+  if (!found) return fail(c, "group_not_found");
+  const problem = membershipProblem(found.mine);
+  if (problem) return fail(c, problem);
+  await c.env.db
+    .prepare("UPDATE group_members SET lfg_push = ? WHERE group_id = ? AND player_id = ?")
+    .bind(c.req.valid("json").on ? 1 : 0, found.g.id, c.var.playerId)
+    .run();
+  return c.json({ on: c.req.valid("json").on });
+});
 
 /** Site admins (ADMIN_EMAILS) remove outright, for fakes no vote would reach. */
 groups.post("/:slug/members/:playerId/remove", requireAuth, async (c) => {

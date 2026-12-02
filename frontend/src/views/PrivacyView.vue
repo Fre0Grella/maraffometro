@@ -1,7 +1,7 @@
 <template>
   <main class="page legal">
     <h1>Privacy</h1>
-    <p class="muted">Ultimo aggiornamento: 15 ottobre 2026</p>
+    <p class="muted">Ultimo aggiornamento: 2 dicembre 2026</p>
 
     <p>
       Maraffometro è un progetto amatoriale e open source per tenere la classifica della Maraffa tra amici. Raccoglie
@@ -21,7 +21,16 @@
       </li>
       <li>
         <strong>Le partite</strong>: chi ha giocato, i punti di ogni mano, le maraffe, chi ha registrato la partita.
-        Da queste derivano punteggio e statistiche, visibili a chiunque apra il sito.
+        Da queste derivano punteggio e statistiche, visibili a chiunque apra il sito. Mentre si gioca, chi segna la
+        partita invia il punteggio in corso, che la compagnia vede in home finché la partita non finisce.
+      </li>
+      <li>
+        <strong>Le ricerche di giocatori</strong>: chi cerca, dove siete se lo scrivi, le risposte e i commenti. Le
+        vede solo chi fa parte della compagnia; vengono cancellate dopo 30 giorni.
+      </li>
+      <li>
+        <strong>Le notifiche</strong>, se le attivi: l'indirizzo che il tuo browser ci dà per raggiungere il telefono.
+        Viene cancellato quando le disattivi, esci o elimini l'account.
       </li>
       <li>
         <strong>Profili ospite</strong>: chi registra una partita può aggiungere un amico non ancora iscritto con un
@@ -46,7 +55,9 @@
     <p>
       Sito e database sono ospitati su Cloudflare (Pages, Workers, D1), con il database in Europa occidentale.
       Cloudflare tratta i dati per nostro conto e può conservare per breve tempo i registri tecnici delle richieste.
-      L'accesso passa da Google, secondo la sua informativa.
+      L'accesso passa da Google, secondo la sua informativa. Le notifiche viaggiano attraverso il servizio push del tuo
+      browser (Google, Apple o Mozilla): il contenuto è cifrato per il tuo telefono e loro non possono leggerlo, ma
+      sanno che a quell'ora è arrivato un messaggio da Maraffometro.
     </p>
 
     <h2>I tuoi diritti</h2>

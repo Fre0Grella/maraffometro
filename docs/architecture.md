@@ -76,13 +76,14 @@ C4Container
 
 | Block | Contents |
 | --- | --- |
-| `frontend/` | Views, the live scorekeeper store (`stores/live.ts`), the outbox (`stores/outbox.ts`), API client and queries. |
+| `frontend/` | Views, the live scorekeeper store (`stores/live.ts`) and its reporter, the outbox (`stores/outbox.ts`), API client and queries, push handlers (`public/push-sw.js`). |
 | `frontend/functions/` | The same-origin proxy. |
 | `backend/src/routes/` | `auth.ts` (Google OAuth, JWT cookie), `api.ts` (REST), error codes. |
-| `backend/src/services/` | Players and guests, compagnie and removal votes, matches, ratings, stats, deletion votes, notifications. |
+| `backend/src/services/` | Players and guests, compagnie and removal votes, matches, ratings, stats, deletion votes, notifications, matches in progress, searches for players, push subscriptions. |
+| `backend/src/push/` | Web Push protocol (encryption, VAPID) on WebCrypto. |
 | `backend/src/rating/` | The Bradley–Terry engine and its weights ([ranking.md](ranking.md)). |
 | `backend/migrations/` | D1 schema, applied in order by CI. |
-| `shared/` | `rules.ts` (hand and set scoring, who wins), `groups.ts` (which compagnia a new match goes in), `dto.ts`. |
+| `shared/` | `rules.ts` (hand and set scoring, who wins), `groups.ts` (which compagnia a new match goes in), `lfg.ts` (search limits and phrases), `dto.ts`. |
 
 Design docs:
 
@@ -90,6 +91,9 @@ Design docs:
 | --- | --- | --- |
 | Compagnie (friend groups) | [design/compagnie.md](design/compagnie.md) | implemented |
 | Ranking | [ranking.md](ranking.md) | implemented |
+| Leaderboard: hiding provisional players | [design/leaderboard-filter.md](design/leaderboard-filter.md) | implemented |
+| Ongoing matches | [design/live-matches.md](design/live-matches.md) | implemented |
+| Cerca giocatori (push) | [design/lfg.md](design/lfg.md) | implemented |
 
 ## 6. Runtime
 
@@ -126,6 +130,30 @@ A registered player of the match proposes it; the match's registered
 players vote; a strict majority voids it (out of ratings and stats, kept in
 the database); everyone is notified through the bell, which polls.
 
+### Looking for players
+
+```mermaid
+sequenceDiagram
+  participant S as Searcher's phone
+  participant W as Worker
+  participant D as D1
+  participant P as Push services
+  participant M as Members' phones
+  S->>W: POST /lfg (who's at the table, where, how long)
+  W->>D: store the search; who to call (members with calls on and a device, not at a table)
+  W-->>S: the search
+  W->>P: encrypted push per device (after the answer)
+  P->>M: notification
+  M->>W: open /lfg/:id, PUT reply
+  W->>P: push to the searcher
+  S->>W: polls GET /lfg/:id every 5 s; POST take
+  W->>P: "Sei dentro!" to whoever was taken; at the end, to those left waiting
+```
+
+A match in progress is reported by the scorekeeper's phone (`PUT
+/live/:id`, debounced, best-effort) and shown on the home page, polled
+every 30 s ([design](design/live-matches.md)).
+
 ## 7. Deployment
 
 ```mermaid
@@ -138,7 +166,8 @@ flowchart LR
 
 The Worker has no public URL (`workers_dev: false`); it is reached only
 through the Pages service binding. Secrets (`JWT_SECRET`, Google client,
-`ADMIN_EMAILS`) live in GitHub and are pushed to the Worker by CI.
+`ADMIN_EMAILS`, the VAPID key pair) live in GitHub and are pushed to the
+Worker by CI.
 Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
 
 ## 8. Cross-cutting concepts
@@ -151,6 +180,12 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
   shows it to anyone. Writes need a session; playing in a compagnia,
   renaming it and voting need membership; votes need to be a registered
   player concerned; `ADMIN_EMAILS` voids any match and removes any member.
+  Searches for players are the exception to open reads: they say where
+  people are, so only the compagnia's members see them.
+- **Notifications.** Two channels: the bell (rows in D1, polled, for votes
+  and renames) and Web Push (for searches for players only, opt-in per
+  device and per compagnia). A push is a courtesy, never the record: the
+  page it opens always shows the current state.
 - **Errors.** The API answers with stable error codes; the app maps them to
   Italian messages.
 - **Offline and updates.** Service worker caches the app; a new version is
@@ -176,6 +211,9 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
 | 2026-11-01 | One rating per player per compagnia | Nothing played in one compagnia can move a rating in another | One global rating (a shared player carries changes across groups through the refit) |
 | 2026-11-01 | No roles inside a compagnia: anyone renames, removal by majority vote or site admin | Same self-government as match deletion; no group gets stuck | Creator as owner (stuck when they leave; needs ownership transfer) |
 | 2026-11-01 | Compagnie are unlisted, not private: anyone with the link sees leaderboard, matches and members | Same as before compagnie: a friend checks the ranking from the group chat without signing in | Members only, the link showing just the name (a forwarded link would leak nothing, but looking would need an account) |
+| 2026-12-02 | Web Push with VAPID, encrypted with WebCrypto in the Worker ([design](design/lfg.md)) | Reaches a phone with the app closed, free, no third-party account | A push provider (OneSignal, FCM: account, SDK, a third party sees who gets what); bell only (needs the app open); the `web-push` package (needs Node crypto) |
+| 2026-12-02 | Live state by polling, not WebSockets ([lfg](design/lfg.md), [ongoing matches](design/live-matches.md)) | Answers and scores change every few minutes; one kind of backend | Durable Objects with WebSockets |
+| 2026-12-02 | A match in progress is reported best-effort by the scorekeeper's phone ([design](design/live-matches.md)) | Shows it live without making scoring depend on the network | Sending each hand through the outbox |
 
 ## 10. Risks and technical debt
 
@@ -185,6 +223,7 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
 | Open sign-up allows fake matches | Polluted rankings | Majority-vote deletion, admin override; only people from the recorder's compagnie can be seated; members can be removed by vote |
 | Anyone with a compagnia's link sees it and can join it | A forwarded link shows names and results to strangers; an unwanted member | Slugs can't be guessed; removal by majority vote, or the site admin; a removed player can't rejoin |
 | D1 per-request statement limits | Large batch writes fail | Writes batched within the limit |
+| Push fan-out on the free Worker (10 ms CPU, 50 outgoing requests per call) | A large compagnia's call doesn't reach everyone | Measured on the real Worker; sends split into batches, each a separate call of the Worker to itself |
 | Old app versions in the outbox after an API change | Refused or misfiled matches | API stays backward compatible for submissions (e.g. a missing `groupId` defaults) |
 
 ## 11. Glossary
@@ -199,4 +238,7 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
 | **Guest (ospite)** | A player added by a friend, without an account yet. |
 | **Claim code** | A one-time code that lets a signed-in player take over a guest's history. |
 | **Outbox** | Finished matches stored on the phone until the server has them. |
+| **Ricerca (search for players)** | *Cerca chi manca*: a call to the compagnia for the empty seats at a table. |
+| **In corso** | A match being scored right now, as its scorekeeper's phone last reported it. |
+| **VAPID** | The key pair that signs the server's pushes, so push services know who is sending. |
 | **Refit** | Recomputing all ratings from the history. |

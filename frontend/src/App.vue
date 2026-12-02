@@ -8,6 +8,8 @@ import { api } from "@/api/client";
 import { invalidateResults, keys, useMe } from "@/api/queries";
 import { takePendingGroup, useCurrentGroup } from "@/composables/group";
 import { online } from "@/composables/pwa";
+import { refreshPush } from "@/composables/push";
+import { reportLiveMatch } from "@/composables/liveReporter";
 import { useLiveMatch } from "@/stores/live";
 import { useOutbox } from "@/stores/outbox";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
@@ -66,6 +68,23 @@ watch(
   { immediate: true },
 );
 
+// The match being scored here shows on the compagnia's home page while it's played.
+const stopReporting = reportLiveMatch({ signedIn: () => !!me.value, online: () => online.value });
+
+// Whether this phone gets notifications, and the server knows its subscription.
+watch(
+  () => me.value?.id,
+  (id) => {
+    if (me.value !== undefined) refreshPush(!!id).catch(() => {});
+  },
+  { immediate: true },
+);
+
+/** A tapped notification, while the app is open: go to its page without reloading. */
+function onWorkerMessage(e: MessageEvent) {
+  if (e.data?.type === "open" && typeof e.data.url === "string") router.push(e.data.url);
+}
+
 // Matches saved offline go out when the signal comes back, when the app is
 // brought to the front, and every minute while any are waiting.
 function onVisible() {
@@ -76,6 +95,7 @@ onMounted(() => {
   flush();
   window.addEventListener("online", flush);
   document.addEventListener("visibilitychange", onVisible);
+  navigator.serviceWorker?.addEventListener("message", onWorkerMessage);
   retry = setInterval(() => {
     if (waiting.value) flush();
   }, 60_000);
@@ -83,6 +103,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener("online", flush);
   document.removeEventListener("visibilitychange", onVisible);
+  navigator.serviceWorker?.removeEventListener("message", onWorkerMessage);
+  stopReporting();
   clearInterval(retry);
 });
 </script>

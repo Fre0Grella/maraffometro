@@ -1,29 +1,13 @@
 import { computed, ref } from "vue";
 import { mostRecentGroup, type GroupRefDTO } from "@maraffometro/shared";
 import { useMe } from "@/api/queries";
+import { readStored as read, writeStored as write } from "./storage";
 
 const KEY = "maraffometro.group";
 /** The last compagnia whose link was opened on this device, member or not. */
 const VISITED_KEY = "maraffometro.visited-group";
 /** After a compagnia link opened while signed out: where to go once signed in. */
 const PENDING_KEY = "maraffometro.pending-group";
-
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function write(key: string, value: string | null): void {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-  } catch {
-    // No storage: the choice lasts as long as the page.
-  }
-}
 
 function readVisited(): GroupRefDTO | null {
   try {

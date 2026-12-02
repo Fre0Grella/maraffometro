@@ -6,7 +6,11 @@ import type { AppEnv } from "../env";
 import { isAdmin } from "./access";
 import { clearSession, requireAuth } from "./auth";
 import { fail } from "./errors";
+import { invalid } from "./validation";
 import groups from "./groups";
+import lfg from "./lfg";
+import live from "./live";
+import push from "./push";
 import {
   CLAIM_CODE_DAYS,
   defaultLook,
@@ -19,13 +23,14 @@ import {
   type PlayerRow,
 } from "../services/players";
 import { getMatchDetail, getMatchRow, insertMatch, listMatches } from "../services/matches";
+import { endLive } from "../services/live";
 import {
   GROUP_NAME_MAX,
-  checkSeats,
   createGroupStatements,
   getGroup,
-  maySeat,
   membership,
+  membershipProblem,
+  seatProblem,
   myGroups,
   pickablePlayers,
   sharedGroups,
@@ -37,16 +42,6 @@ import { leaderboard, recomputeRatings } from "../services/ratings";
 import { playerStats } from "../services/stats";
 
 const api = new Hono<AppEnv>();
-
-/** Turns a zod failure into the same `{ error, message }` shape every other refusal has. */
-const invalid = (
-  result: { success: boolean; error?: { issues: readonly { message: string; path: readonly PropertyKey[] }[] } },
-  c: Context,
-) => {
-  if (result.success) return;
-  const issue = result.error?.issues[0];
-  return fail(c, "invalid_request", issue ? `${issue.path.join(".") || "body"}: ${issue.message}` : undefined);
-};
 
 // ── Session ────────────────────────────────────────────────────────────────
 
@@ -288,17 +283,15 @@ api.post("/matches", requireAuth, zValidator("json", matchSchema, invalid), asyn
     }
   } else {
     groupId = match.groupId;
-    const mine = await membership(db, groupId, me);
-    if (mine === "removed") return fail(c, "removed_from_group");
-    if (mine === "none") return fail(c, "not_a_member");
+    const problem = membershipProblem(await membership(db, groupId, me));
+    if (problem) return fail(c, problem);
   }
 
-  const seated = await checkSeats(db, match.seats, me, create.length ? null : groupId);
-  if (seated.length !== 4) return fail(c, "unknown_player");
-  if (seated.some((p) => p.removed_here)) return fail(c, "player_removed");
-  if (!seated.every((p) => maySeat(p, me))) return fail(c, "seat_forbidden");
+  const seating = await seatProblem(db, match.seats, me, create.length ? null : groupId);
+  if (seating) return fail(c, seating);
 
-  await insertMatch(db, match, me, groupId, create);
+  // No longer in progress: recorded. In the same batch, so it never shows as both.
+  await insertMatch(db, match, me, groupId, [...create, endLive(db, match.id, me)]);
   await recomputeRatings(db, groupId, { id: match.id, players: [...match.seats] });
   return c.json({ id: match.id, duplicate: false, groupId }, 201);
 });
@@ -342,6 +335,12 @@ api.post("/matches/:id/void", requireAuth, async (c) => {
 // ── Compagnie ──────────────────────────────────────────────────────────────
 
 api.route("/groups", groups);
+
+// ── Matches in progress, looking for players, push ─────────────────────────
+
+api.route("/live", live);
+api.route("/lfg", lfg);
+api.route("/push", push);
 
 // ── Notifications ──────────────────────────────────────────────────────────
 

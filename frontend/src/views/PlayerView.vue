@@ -72,10 +72,14 @@ const partnerLine = (p: PartnerStatDTO) => `${p.setsWon} su ${p.sets} set · ${p
           </div>
           <div class="rank">
             <span class="label">{{ stats.leaderboard.provisional ? "Posizione provvisoria" : "Posizione" }}</span>
-            <span class="num big" :class="{ temp: stats.leaderboard.provisional }">{{ stats.leaderboard.rank }}°</span>
+            <!-- A definitive position counts only definitive players, as the leaderboard does by default. -->
+            <span class="num big" :class="{ temp: stats.leaderboard.provisional }">
+              {{ stats.leaderboard.definitiveRank ?? stats.leaderboard.rank }}°
+            </span>
             <span v-if="stats.leaderboard.provisional" class="muted sets">
               {{ stats.leaderboard.setsPlayed }}/8 set per renderla definitiva
             </span>
+            <span v-else class="muted sets">tra i definitivi</span>
           </div>
         </template>
         <p v-else class="muted">Ancora nessun set finito: niente punteggio per ora.</p>
