@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import type { MyGroupDTO } from "@maraffometro/shared";
 import { useGroupCalls } from "@/api/queries";
 import { disablePush, enablePush, pushState } from "@/composables/push";
+import { NOT_ARRIVING, browserKind, failureHelp, stateHelp, type BrowserKind } from "@/composables/pushHelp";
+import { isBrave } from "@/composables/pwa";
 import ToggleSwitch from "./ToggleSwitch.vue";
 
 /** The profile's notification settings: this phone, then each compagnia. */
@@ -10,28 +12,28 @@ const props = defineProps<{ groups: MyGroupDTO[] }>();
 
 const calls = useGroupCalls();
 const busy = ref(false);
-const failed = ref(false);
+/** Why turning them on failed, said so the player can act on it; null when it didn't. */
+const failed = ref<string | null>(null);
 const deviceOn = computed(() => pushState.value === "on");
 const canSwitch = computed(() => pushState.value === "on" || pushState.value === "off");
 
+const kind = ref<BrowserKind>("other");
+onMounted(async () => {
+  kind.value = browserKind(navigator.userAgent, await isBrave());
+});
+const help = computed(() => failed.value ?? stateHelp(pushState.value, kind.value));
+
 async function toggleDevice() {
   busy.value = true;
-  failed.value = false;
+  failed.value = null;
   try {
     await (deviceOn.value ? disablePush() : enablePush());
   } catch {
-    failed.value = true;
+    failed.value = failureHelp(kind.value);
   } finally {
     busy.value = false;
   }
 }
-
-const NOTES: Partial<Record<typeof pushState.value, string>> = {
-  install: "Su iPhone le notifiche arrivano solo all'app installata: Condividi → Aggiungi alla schermata Home, poi aprila da lì.",
-  unsupported: "Questo browser non riceve notifiche.",
-  denied: "Hai bloccato le notifiche per questo sito: riattivale dalle impostazioni del browser.",
-  unavailable: "Le notifiche non sono ancora attive su Maraffometro.",
-};
 </script>
 
 <template>
@@ -40,8 +42,8 @@ const NOTES: Partial<Record<typeof pushState.value, string>> = {
       <strong>Notifiche su questo telefono</strong>
       <small class="muted">Quando qualcuno cerca chi manca al tavolo.</small>
     </ToggleSwitch>
-    <p v-if="NOTES[pushState]" class="note muted">{{ NOTES[pushState] }}</p>
-    <p v-if="failed" class="note error">Non sono riuscito ad attivarle, riprova.</p>
+    <p v-if="help" class="note" :class="failed ? 'error' : 'muted'">{{ help }}</p>
+    <p v-else-if="deviceOn" class="note muted">{{ NOT_ARRIVING }}</p>
     <template v-if="props.groups.length">
       <ToggleSwitch
         v-for="g in props.groups"
