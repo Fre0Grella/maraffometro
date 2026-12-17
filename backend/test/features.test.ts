@@ -417,7 +417,7 @@ describe("explaining a match's points", () => {
     const { cookie, first, seats, groupId } = await played();
     const lines = async () => (await json<{ lines: string[] }>(call("POST", `/matches/${first}/explain`))).lines;
     const then = await lines();
-    expect(then.find((l) => l.startsWith("- Marco"))).toMatch(/: tutto da questa partita; era la sua prima partita/);
+    expect(then).toContain("Marco è alla prima partita: il sistema non sa ancora quanto vale, quindi i suoi punti si muovono di più.");
     for (let i = 0; i < 4; i++) await call("POST", "/matches", cookie, match(seats, [setWonBy(i % 2 ? 0 : 1, 41)], { groupId }));
     expect(await lines()).toEqual(then);
   });
@@ -430,10 +430,9 @@ describe("explaining a match's points", () => {
     expect(text).toBe("Eh burdèl.");
     expect(asked[0]!.input.messages[1]!.content).toBe(lines.join("\n"));
     // Marco and Bea won the first match, so they were favourites in the second.
-    expect(lines[0]).toMatch(/^I favoriti erano Marco e Bea: \d+% di vincere ogni set\.$/);
-    expect(lines).toContain("Partita vinta da Anna e Ciro 2–0, da sfavoriti.");
+    expect(lines[0]).toMatch(/^Sorpresa, vincono gli sfavoriti: Anna e Ciro battono Marco e Bea 2–0\. Il sistema dava loro solo il \d+% a set/);
     expect(lines).toContain("Vincere la partita, oltre ai set, dà qualche punto in più a Anna e Ciro.");
-    expect(lines.find((l) => l.startsWith("- Marco"))).toMatch(/^- Marco −\d+: /);
+    expect(lines.find((l) => l.startsWith("Punti:"))).toMatch(/^Punti: Anna \+\d+, Ciro \+\d+, Marco −\d+, Bea −\d+\.$/);
   });
 
   it("falls back to the summary when the Vecchio can't speak", async () => {
