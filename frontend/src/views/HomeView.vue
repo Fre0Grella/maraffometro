@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { HALF_LIFE_DAYS, PROVISIONAL_SETS } from "@maraffometro/shared";
 import { useLeaderboard, useLiveMatches, useMatches, useMe, useOpenSearches } from "@/api/queries";
 import { useCurrentGroup } from "@/composables/group";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
@@ -99,7 +100,7 @@ const anyProvisionalShown = computed(() => shown.value.some((s) => s.entry.provi
               <strong>{{ e.player.name }}</strong>
               <small class="muted">
                 <template v-if="e.provisional">
-                  <span class="trial">provvisorio · {{ e.setsPlayed }}/8 set</span>
+                  <span class="trial">provvisorio · {{ e.setsPlayed }}/{{ PROVISIONAL_SETS }} set</span>
                 </template>
                 <template v-else>
                   {{ e.setsWon }}–{{ e.setsPlayed - e.setsWon }} set · {{ e.matchesPlayed }} partite
@@ -116,7 +117,7 @@ const anyProvisionalShown = computed(() => shown.value.some((s) => s.entry.provi
         </li>
       </ol>
       <p v-if="anyProvisionalShown" class="legend muted">
-        <span class="rank-sample num">4</span> posizione provvisoria: diventa definitiva dopo 8 set giocati.
+        <span class="rank-sample num">4</span> posizione provvisoria: diventa definitiva dopo {{ PROVISIONAL_SETS }} set giocati.
       </p>
     </template>
 
@@ -141,7 +142,7 @@ const anyProvisionalShown = computed(() => shown.value.some((s) => s.entry.provi
         <p>
           <strong>Giocare tanto non fa salire.</strong> Conta come giochi, non quanto: chi ha poche partite viene tenuto
           vicino alla media (1500) finché i risultati non dicono altro. Compari in classifica dal primo set, ma la tua
-          posizione resta provvisoria fino a 8 set.
+          posizione resta provvisoria fino a {{ PROVISIONAL_SETS }} set.
         </p>
         <p>
           Ogni <strong>set</strong> conta; vincerlo largo conta un po' di più (ma 41–0 non vale il triplo di 41–38). I
@@ -149,12 +150,12 @@ const anyProvisionalShown = computed(() => shown.value.some((s) => s.entry.provi
           extra.
         </p>
         <p>
-          Le partite vecchie contano via via meno (metà peso dopo sei mesi), così la classifica segue come si gioca
+          Le partite vecchie contano via via meno (metà peso dopo {{ HALF_LIFE_DAYS }} giorni), così la classifica segue come si gioca
           adesso.
         </p>
         <p class="muted">
           Sotto il cofano: un modello Bradley–Terry bayesiano ricalcolato su tutta la storia a ogni partita, parente di
-          Elo e TrueSkill. I dettagli sono nel README del progetto.
+          Elo e TrueSkill. <RouterLink to="/formula" @click="explain = false">La formula completa</RouterLink>.
         </p>
       </div>
     </BottomSheet>

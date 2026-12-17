@@ -112,6 +112,22 @@ export const useLiveMatch = defineStore("live", () => {
     state.value.awaitingFirstMano = a === b;
   }
 
+  /**
+   * The current set can be played to `target` instead: no team reached it
+   * before the last hand. Reaching it on the last hand ends the set there.
+   */
+  function targetFits(target: SetTarget): boolean {
+    const set = currentSet.value;
+    if (!set) return false;
+    const decided = scoreSet({ target, hands: set.hands }).decidedAtHand;
+    return decided === null || decided === set.hands.length;
+  }
+
+  /** Lengthens or shortens the set being played, e.g. "facciamola a 51". */
+  function changeTarget(target: SetTarget) {
+    if (targetFits(target)) currentSet.value!.target = target;
+  }
+
   /** Steps back one hand, or out of a set that was opened but not played yet. */
   function undo() {
     const s = state.value;
@@ -179,6 +195,8 @@ export const useLiveMatch = defineStore("live", () => {
     addHand,
     setMano,
     nextSet,
+    targetFits,
+    changeTarget,
     undo,
     toSubmission,
     toLiveReport,

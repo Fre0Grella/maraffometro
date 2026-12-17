@@ -20,13 +20,15 @@
   // several calls, each with its own CPU budget (services/push.ts). Not
   // inherited by env.local, where batches simply go one after another.
   "services": [{ "binding": "SELF", "service": "maraffometro-api" }],
+  // Workers AI, for "Perché questi punti?" (services/explain.ts).
+  "ai": { "binding": "AI" },
   "vars": {
     "ENVIRONMENT": "production",
     "FRONTEND_URL": "https://maraffometro.pages.dev"
   },
   "env": {
     // `npm run dev`: a local SQLite file under .wrangler/, no Cloudflare
-    // account needed. Secrets come from .dev.vars (see .dev.vars.example).
+    // account needed but for the AI button. Secrets come from .dev.vars (see .dev.vars.example).
     "local": {
       "d1_databases": [
         {
@@ -36,6 +38,9 @@
           "migrations_dir": "migrations"
         }
       ],
+      // Always remote (there is no local model): needs `wrangler login`, and
+      // each click spends a little of the account's free daily allocation.
+      "ai": { "binding": "AI", "remote": true },
       "vars": {
         "ENVIRONMENT": "local",
         "FRONTEND_URL": "http://localhost:5173"

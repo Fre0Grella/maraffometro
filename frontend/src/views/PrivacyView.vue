@@ -55,6 +55,8 @@
     <p>
       Sito e database sono ospitati su Cloudflare (Pages, Workers, D1), con il database in Europa occidentale.
       Cloudflare tratta i dati per nostro conto e può conservare per breve tempo i registri tecnici delle richieste.
+      Se, dopo l'accesso, premi “Perché questi punti?”, la spiegazione dei punti di quella partita (con i nomi al tavolo)
+      viene riscritta da un modello AI su Cloudflare (Workers AI); né la richiesta né la risposta vengono salvate.
       L'accesso passa da Google, secondo la sua informativa. Le notifiche viaggiano attraverso il servizio push del tuo
       browser (Google, Apple o Mozilla): il contenuto è cifrato per il tuo telefono e loro non possono leggerlo, ma
       sanno che a quell'ora è arrivato un messaggio da Maraffometro.

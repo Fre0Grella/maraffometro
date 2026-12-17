@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { handScore, teamOfSeat, type Team } from "@maraffometro/shared";
-import { useMatch } from "@/api/queries";
+import { useExplainMatch, useMatch } from "@/api/queries";
 import { useCurrentGroup } from "@/composables/group";
 import PlayerChip from "@/components/PlayerChip.vue";
 import DeletionPanel from "@/components/DeletionPanel.vue";
+import VecchioDialog, { type Pose } from "@/components/VecchioDialog.vue";
 
 const props = defineProps<{ id: string }>();
 const { data: match, isLoading, error } = useMatch(() => props.id);
 const openSet = ref<number | null>(null);
+const explain = useExplainMatch();
+// shortcut: reads the summary's own words (services/pointsSummary.ts); a renamed sentence only costs the gesture.
+const reaction = computed<Pose>(() => {
+  const said = explain.data.value?.lines.join(" ") ?? "";
+  return said.includes("sfavoriti") ? "sbatte" : said.includes("si compensano") ? "scuote" : "brontola";
+});
 
 // Looking at a match means looking at its compagnia: "← Partite" and the
 // leaderboard follow, and a match just sent lands you on the one it changed.
@@ -71,6 +78,37 @@ const when = computed(() =>
           <template v-if="match.winner === null">Pareggio</template>
           <template v-else>Vince la coppia {{ match.winner === 0 ? "A" : "B" }}</template>
         </p>
+      </section>
+
+      <section v-if="!match.voided && match.ratingChanges.length" class="explain">
+        <VecchioDialog v-if="explain.isPending.value" pose="conti">
+          <p class="text">Aspetta, burdèl, faccio i conti sul tovagliolo…</p>
+        </VecchioDialog>
+        <template v-else-if="!explain.data.value">
+          <VecchioDialog v-if="explain.error.value" pose="sbuffa">
+            <p class="text">{{ explain.error.value.message }}</p>
+          </VecchioDialog>
+          <button class="btn ghost block why" @click="explain.mutate(match.id)">
+            <img src="/vecchio/icona.webp" alt="" width="32" height="32" />
+            Perché questi punti?
+          </button>
+        </template>
+        <VecchioDialog v-else-if="explain.data.value.text" :text="explain.data.value.text" :reaction="reaction">
+          <template #foot><RouterLink to="/formula" class="formula-link muted">La formula, per chi vuole i conti →</RouterLink></template>
+        </VecchioDialog>
+        <!-- The Vecchio is asleep (out of today's free allocation, or signed out): the summary he'd have retold. -->
+        <VecchioDialog v-else pose="dorme">
+          <p class="muted small-title">S'è addormentato: ecco i suoi appunti</p>
+          <p
+            v-for="(line, i) in explain.data.value.lines"
+            :key="i"
+            class="line"
+            :class="{ player: line.startsWith('- '), aside: line.startsWith('  ') }"
+          >
+            {{ line.replace(/^- /, "") }}
+          </p>
+          <template #foot><RouterLink to="/formula" class="formula-link muted">La formula, per chi vuole i conti →</RouterLink></template>
+        </VecchioDialog>
       </section>
 
       <h2 class="section-title">Set</h2>
@@ -171,6 +209,46 @@ const when = computed(() =>
   margin: 6px 0 0;
   text-align: center;
   font-weight: 700;
+}
+.explain {
+  display: grid;
+  gap: 18px;
+  margin-top: 18px;
+}
+.explain .line {
+  margin: 0 0 6px;
+  line-height: 1.45;
+}
+.explain .player {
+  padding-left: 10px;
+  border-left: 3px solid var(--line);
+}
+.explain .aside {
+  padding-left: 13px;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.explain .small-title {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.explain .text {
+  margin: 0;
+  line-height: 1.5;
+}
+.formula-link {
+  margin-bottom: 12px;
+  font-size: 0.8rem;
+}
+.why {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.why img {
+  border-radius: 50%;
 }
 .sets-list {
   display: grid;

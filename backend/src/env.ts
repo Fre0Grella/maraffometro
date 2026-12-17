@@ -21,6 +21,8 @@ export type Bindings = {
    * several calls, each with its own CPU budget. Absent locally and in tests.
    */
   SELF?: Fetcher;
+  /** Workers AI, for "Perché questi punti?". Absent locally and in tests unless bound. */
+  AI?: Ai;
   /** "local" only under `wrangler dev --env local`; enables the demo sign-in. */
   ENVIRONMENT: string;
 };

@@ -40,8 +40,6 @@ export interface FitOptions {
   tolerance?: number;
 }
 
-export const DEFAULT_PRIOR_SD = 0.35;
-
 function sigmoid(x: number): number {
   return x >= 0 ? 1 / (1 + Math.exp(-x)) : Math.exp(x) / (1 + Math.exp(x));
 }

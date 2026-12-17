@@ -47,6 +47,7 @@ export function createAppRouter(queryClient: QueryClient) {
       // A search for players: what a push notification opens. Members of its compagnia only.
       { path: "/lfg/:id", name: "lfg", component: () => import("@/views/LfgView.vue"), props: true, meta: { auth: true } },
       { path: "/privacy", name: "privacy", component: () => import("@/views/PrivacyView.vue") },
+      { path: "/formula", name: "formula", component: () => import("@/views/FormulaView.vue") },
       { path: "/terms", name: "terms", component: () => import("@/views/TermsView.vue") },
       // The address first given to Google's consent screen.
       { path: "/termini", redirect: "/terms" },
