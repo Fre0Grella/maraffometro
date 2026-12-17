@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { computeRatings, marginWeight, type RatedResult } from "./weights";
+import { marginWeight } from "@maraffometro/shared";
+import { computeRatings, type RatedResult } from "./weights";
 
 const DAY = "2026-10-01T12:00:00.000Z";
 const POOL = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"];

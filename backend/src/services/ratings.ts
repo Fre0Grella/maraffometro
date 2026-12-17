@@ -1,5 +1,5 @@
-import type { LeaderboardEntryDTO, Seat, Team } from "@maraffometro/shared";
-import { computeRatings, PROVISIONAL_SETS, type RatedResult } from "../rating/weights";
+import { DISPLAY_BASE, PROVISIONAL_SETS, type LeaderboardEntryDTO, type Seat, type Team } from "@maraffometro/shared";
+import { computeRatings, type RatedResult } from "../rating/weights";
 import { toPlayerDTO, type PlayerRow } from "./players";
 
 interface ResultRow {
@@ -20,7 +20,7 @@ interface ResultRow {
  * over at least two finished sets (a match stopped after one set is just that
  * set).
  */
-async function loadResults(db: D1Database, groupId: string): Promise<RatedResult[]> {
+export async function loadResults(db: D1Database, groupId: string): Promise<RatedResult[]> {
   const { results } = await db
     .prepare(
       `SELECT s.match_id, m.played_at, s.set_index, s.target, s.score_a, s.score_b, s.winner_team, mp.seat, mp.player_id
@@ -51,6 +51,7 @@ async function loadResults(db: D1Database, groupId: string): Promise<RatedResult
     score: row.score_a === null ? undefined : [row.score_a, row.score_b!],
     target: row.target ?? undefined,
     playedAt: row.played_at,
+    matchId: row.match_id,
   }));
 }
 
@@ -70,9 +71,9 @@ export async function recomputeRatings(
     .bind(groupId)
     .all<{ player_id: string; theta: number; rating: number }>();
   const warm = new Map(previous.map((p) => [p.player_id, p.theta]));
-  const before = new Map(previous.map((p) => [p.player_id, p.rating]));
 
-  const ratings = computeRatings(await loadResults(db, groupId), warm);
+  const results = await loadResults(db, groupId);
+  const ratings = computeRatings(results, warm);
   const now = new Date().toISOString();
 
   // One statement per table, whatever the number of players: see insertMatch.
@@ -89,9 +90,13 @@ export async function recomputeRatings(
       .bind(now, JSON.stringify(rows), groupId),
   ];
   if (recordedMatch) {
+    // "Before" is refitted without the match, not read from the stored table:
+    // the same numbers normally, but after a change to the formula the shift
+    // it brings is not charged to the first match recorded.
+    const before = computeRatings(results.filter((r) => r.matchId !== recordedMatch.id), warm);
     const changes = recordedMatch.players
       .filter((id) => ratings.has(id))
-      .map((id) => ({ id, before: before.get(id) ?? 1500, after: ratings.get(id)!.rating }));
+      .map((id) => ({ id, before: before.get(id)?.rating ?? DISPLAY_BASE, after: ratings.get(id)!.rating }));
     stmts.push(
       db
         .prepare(

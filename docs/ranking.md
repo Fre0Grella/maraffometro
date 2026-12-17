@@ -63,9 +63,9 @@ more, lighter observation.
 | --- | --- | --- |
 | **Margin** | `1 + 0.5·ln(1 + 4·m)`, m = point difference / target, capped at 1 | A bigger win says more, with diminishing returns, the shape of FiveThirtyEight's log-of-margin multiplier. A 42–40 win counts ≈1.0, 41–20 ≈1.55, 44–0 ≈1.8. Normalising by the target makes 31–15 and 41–20 equivalent. |
 | **Set length** | 31 → 0.85, 41 → 1.0, 51 → 1.15 | Longer sets have more hands, so less of the result is down to the deal. |
-| **Match** | 0.5 per decided match, only if at least 2 sets were finished | Closing out a bo3 is worth something, but the sets already carry most of the information. A match stopped after one set is just that set. |
-| **Age** | half the weight every 180 days | People get better (or worse). **Measured from the most recent recorded result, not from today**, so ratings only change when a match is recorded or voided, never overnight. |
-| **Prior τ** | 0.35 | Tuned so that a 3–0 newcomer lands level with a 60%-over-100-sets regular, and a 70%-over-50 regular stays above a 6–0 newcomer. |
+| **Match** | 1 per decided match (one more set won), only if at least 2 sets were finished; 0.5 until December 2026 | Closing out a match is worth a set: at 0.5 a 2–1 barely moved anyone, because its sets cancel out. A match stopped after one set is just that set. |
+| **Age** | half the weight every 90 days (180 until December 2026) | People get better (or worse), and the group plays almost daily: two months without playing is already rare. **Measured from the most recent recorded result, not from today**, so ratings only change when a match is recorded or voided, never overnight. |
+| **Prior τ** | 0.40 (0.35 until December 2026) | Tuned so that a 3–0 newcomer lands level with a 60%-over-100-sets regular, and a 70%-over-50 regular stays above a 6–0 newcomer; nudged up so ratings spread a little more without overturning that. |
 
 Unfinished sets (the match ended mid-set) count toward statistics but not toward
 the ranking.

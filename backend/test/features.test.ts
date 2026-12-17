@@ -401,3 +401,66 @@ describe("pushing to a large compagnia", () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe("explaining a match's points", () => {
+  async function played() {
+    const { cookie, me } = await login("Marco");
+    const [a, b, c] = [await guest(cookie, "Anna"), await guest(cookie, "Bea"), await guest(cookie, "Ciro")];
+    const first = match([me.id, a.id, b.id, c.id], [setWonBy(0, 41)]);
+    const groupId = (await json<{ groupId: string }>(call("POST", "/matches", cookie, first))).groupId;
+    const second = match([me.id, a.id, b.id, c.id], [setWonBy(1, 31), setWonBy(1, 51)], { groupId });
+    await call("POST", "/matches", cookie, second);
+    return { cookie, id: second.id, first: first.id, seats: [me.id, a.id, b.id, c.id], groupId };
+  }
+
+  it("explains a match as it stood then, whatever was played after", async () => {
+    const { cookie, first, seats, groupId } = await played();
+    const lines = async () => (await json<{ lines: string[] }>(call("POST", `/matches/${first}/explain`))).lines;
+    const then = await lines();
+    expect(then.find((l) => l.startsWith("- Marco"))).toMatch(/: tutto da questa partita; era la sua prima partita/);
+    for (let i = 0; i < 4; i++) await call("POST", "/matches", cookie, match(seats, [setWonBy(i % 2 ? 0 : 1, 41)], { groupId }));
+    expect(await lines()).toEqual(then);
+  });
+
+  it("has the Vecchio retell the summary, and only that", async () => {
+    const { cookie, id } = await played();
+    const asked: { model: string; input: { messages: { role: string; content: string }[] } }[] = [];
+    env.AI = { run: async (model: string, input: never) => (asked.push({ model, input }), { response: " Eh burdèl. " }) };
+    const { text, lines } = await json<{ text: string; lines: string[] }>(call("POST", `/matches/${id}/explain`, cookie));
+    expect(text).toBe("Eh burdèl.");
+    expect(asked[0]!.input.messages[1]!.content).toBe(lines.join("\n"));
+    // Marco and Bea won the first match, so they were favourites in the second.
+    expect(lines[0]).toMatch(/^I favoriti erano Marco e Bea: \d+% di vincere ogni set\.$/);
+    expect(lines).toContain("Partita vinta da Anna e Ciro 2–0, da sfavoriti.");
+    expect(lines).toContain("Vincere la partita, oltre ai set, dà qualche punto in più a Anna e Ciro.");
+    expect(lines.find((l) => l.startsWith("- Marco"))).toMatch(/^- Marco −\d+: /);
+  });
+
+  it("falls back to the summary when the Vecchio can't speak", async () => {
+    const { cookie, id } = await played();
+    const asleep = async (cookie?: string) => {
+      const res = await json<{ text: string | null; lines: string[] }>(call("POST", `/matches/${id}/explain`, cookie));
+      return res.text === null && res.lines.length > 0;
+    };
+    let calls = 0;
+    env.AI = { run: async () => (calls++, { response: "Eh." }) };
+    expect(await asleep()).toBe(true); // signed out: the allocation isn't for anyone
+    expect(calls).toBe(0);
+    env.AI = undefined;
+    expect(await asleep(cookie)).toBe(true); // not bound
+    env.AI = { run: async () => ({ response: "" }) };
+    expect(await asleep(cookie)).toBe(true); // empty answer
+    env.AI = {
+      run: async () => {
+        throw new Error("4006: you have used up your daily free allocation");
+      },
+    };
+    expect(await asleep(cookie)).toBe(true); // out of quota
+  });
+
+  it("refuses a deleted match", async () => {
+    const { cookie, id } = await played();
+    await db().prepare("UPDATE matches SET voided_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
+    expect((await call("POST", `/matches/${id}/explain`, cookie)).status).toBe(409);
+  });
+});

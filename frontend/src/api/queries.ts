@@ -243,6 +243,16 @@ export function useVoidMatch() {
   });
 }
 
+/**
+ * "Perché questi punti?": the Vecchio's retelling, or null when he's asleep
+ * (or the player is signed out); the summary it retells comes either way.
+ */
+export function useExplainMatch() {
+  return useMutation({
+    mutationFn: (id: string) => api<{ text: string | null; lines: string[] }>(`/matches/${id}/explain`, { method: "POST" }),
+  });
+}
+
 export function useDeleteAccount() {
   const qc = useQueryClient();
   return useMutation({

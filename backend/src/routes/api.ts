@@ -23,6 +23,8 @@ import {
   type PlayerRow,
 } from "../services/players";
 import { getMatchDetail, getMatchRow, insertMatch, listMatches } from "../services/matches";
+import { explainMatch } from "../services/explain";
+import { pointsSummary, summaryContext } from "../services/pointsSummary";
 import { endLive } from "../services/live";
 import {
   GROUP_NAME_MAX,
@@ -294,6 +296,29 @@ api.post("/matches", requireAuth, zValidator("json", matchSchema, invalid), asyn
   await insertMatch(db, match, me, groupId, [...create, endLive(db, match.id, me)]);
   await recomputeRatings(db, groupId, { id: match.id, players: [...match.seats] });
   return c.json({ id: match.id, duplicate: false, groupId }, 201);
+});
+
+/**
+ * "Perché questi punti?": the Vecchio (Workers AI) retells the summary, for a
+ * signed-in player, so the free allocation isn't open to anyone. Without him
+ * (signed out, not bound, failing, out of allocation) `text` is null and the
+ * app shows the summary itself.
+ */
+api.post("/matches/:id/explain", async (c) => {
+  const m = await getMatchRow(c.env.db, c.req.param("id"));
+  if (!m) return fail(c, "match_not_found");
+  const match = await getMatchDetail(c.env.db, m, c.var.playerId);
+  if (match.voided) return fail(c, "match_deleted");
+  const lines = pointsSummary(match, await summaryContext(c.env.db, match));
+  let text: string | null = null;
+  if (c.var.playerId && c.env.AI) {
+    try {
+      text = await explainMatch(c.env.AI, lines);
+    } catch (e) {
+      console.error("explain failed", e);
+    }
+  }
+  return c.json({ text, lines });
 });
 
 /**

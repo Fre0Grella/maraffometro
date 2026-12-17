@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { handScore, teamOfSeat, type Team } from "@maraffometro/shared";
-import { useMatch } from "@/api/queries";
+import { useExplainMatch, useMatch } from "@/api/queries";
 import { useCurrentGroup } from "@/composables/group";
 import PlayerChip from "@/components/PlayerChip.vue";
 import DeletionPanel from "@/components/DeletionPanel.vue";
@@ -9,6 +9,7 @@ import DeletionPanel from "@/components/DeletionPanel.vue";
 const props = defineProps<{ id: string }>();
 const { data: match, isLoading, error } = useMatch(() => props.id);
 const openSet = ref<number | null>(null);
+const explain = useExplainMatch();
 
 // Looking at a match means looking at its compagnia: "← Partite" and the
 // leaderboard follow, and a match just sent lands you on the one it changed.
@@ -71,6 +72,33 @@ const when = computed(() =>
           <template v-if="match.winner === null">Pareggio</template>
           <template v-else>Vince la coppia {{ match.winner === 0 ? "A" : "B" }}</template>
         </p>
+      </section>
+
+      <section v-if="!match.voided && match.ratingChanges.length" class="explain">
+        <template v-if="!explain.data.value">
+          <button class="btn ghost block" :disabled="explain.isPending.value" @click="explain.mutate(match.id)">
+            {{ explain.isPending.value ? "👴 Il Vecchio fa i conti sul tovagliolo…" : "👴 Perché questi punti?" }}
+          </button>
+          <p v-if="explain.error.value" class="error">{{ explain.error.value.message }}</p>
+        </template>
+        <div v-else-if="explain.data.value.text" class="card answer">
+          <p class="muted small-title">👴 Il Vecchio dice</p>
+          <p class="text">{{ explain.data.value.text }}</p>
+          <RouterLink to="/formula" class="formula-link muted">La formula, per chi vuole i conti →</RouterLink>
+        </div>
+        <!-- The Vecchio is asleep (out of today's free allocation, or signed out): the summary he'd have retold. -->
+        <div v-else class="card answer">
+          <p class="muted small-title">👴💤 Il Vecchio dorme, ecco i suoi appunti</p>
+          <p
+            v-for="(line, i) in explain.data.value.lines"
+            :key="i"
+            class="line"
+            :class="{ player: line.startsWith('- '), aside: line.startsWith('  ') }"
+          >
+            {{ line.replace(/^- /, "") }}
+          </p>
+          <RouterLink to="/formula" class="formula-link muted">La formula, per chi vuole i conti →</RouterLink>
+        </div>
       </section>
 
       <h2 class="section-title">Set</h2>
@@ -171,6 +199,42 @@ const when = computed(() =>
   margin: 6px 0 0;
   text-align: center;
   font-weight: 700;
+}
+.explain {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.answer .line {
+  margin: 0 0 6px;
+  line-height: 1.45;
+}
+.answer .player {
+  padding-left: 10px;
+  border-left: 3px solid var(--line);
+}
+.answer .aside {
+  padding-left: 13px;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.answer {
+  padding: 12px 14px;
+}
+.answer .small-title {
+  margin: 0 0 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.formula-link {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 0.8rem;
+}
+.answer .text {
+  margin: 0;
+  white-space: pre-line;
+  line-height: 1.45;
 }
 .sets-list {
   display: grid;

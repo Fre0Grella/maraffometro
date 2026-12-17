@@ -65,6 +65,19 @@ describe("recording a match", () => {
     expect(d.canProposeDeletion).toBe(true);
   });
 
+  it("charges a match only with what it did, not with a change to the formula", async () => {
+    const { cookie, me } = await login("Marco");
+    const [a, b, c] = [await guest(cookie, "A"), await guest(cookie, "B"), await guest(cookie, "C")];
+    const first = match([me.id, a.id, b.id, c.id], [setWonBy(0, 41)]);
+    const groupId = (await json<{ groupId: string }>(call("POST", "/matches", cookie, first))).groupId;
+    const rating = (await board(cookie, groupId)).find((e) => e.player.id === me.id)!.rating;
+    // As if a deploy changed the formula: the stored ratings no longer match a refit.
+    await (env.db as D1Database).prepare("UPDATE ratings SET rating = rating + 100").run();
+    const second = match([me.id, a.id, b.id, c.id], [setWonBy(1, 41)], { groupId });
+    await call("POST", "/matches", cookie, second);
+    expect((await detail(cookie, second.id)).ratingChanges.find((x) => x.playerId === me.id)!.before).toBe(rating);
+  });
+
   it("computes the player's stats", async () => {
     const { cookie, me } = await login("Marco");
     const [g1, g2, g3] = [await guest(cookie, "Ale"), await guest(cookie, "Bea"), await guest(cookie, "Cico")];

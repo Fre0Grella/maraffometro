@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import type { PartnerStatDTO } from "@maraffometro/shared";
+import { PROVISIONAL_SETS, type PartnerStatDTO } from "@maraffometro/shared";
 import { useClaimCode, useMe, usePlayerStats } from "@/api/queries";
 import { useCurrentGroup } from "@/composables/group";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
@@ -77,7 +77,7 @@ const partnerLine = (p: PartnerStatDTO) => `${p.setsWon} su ${p.sets} set · ${p
               {{ stats.leaderboard.definitiveRank ?? stats.leaderboard.rank }}°
             </span>
             <span v-if="stats.leaderboard.provisional" class="muted sets">
-              {{ stats.leaderboard.setsPlayed }}/8 set per renderla definitiva
+              {{ stats.leaderboard.setsPlayed }}/{{ PROVISIONAL_SETS }} set per renderla definitiva
             </span>
             <span v-else class="muted sets">tra i definitivi</span>
           </div>

@@ -34,9 +34,11 @@ C4Context
   System(app, "Maraffometro", "Scorekeeper, history, ranking")
   System_Ext(google, "Google OAuth", "Identity")
   System_Ext(gh, "GitHub Actions", "CI and deploy")
+  System_Ext(ai, "Workers AI", "Explains a match's rating changes")
   Rel(player, app, "Scores matches, reads rankings", "HTTPS, PWA")
   Rel(app, google, "Signs players in", "OAuth 2.0 / OIDC")
   Rel(gh, app, "Deploys migrations, Worker, Pages")
+  Rel(app, ai, "Asks why the points moved", "AI binding")
 ```
 
 ## 4. Solution strategy
@@ -79,7 +81,7 @@ C4Container
 | `frontend/` | Views, the live scorekeeper store (`stores/live.ts`) and its reporter, the outbox (`stores/outbox.ts`), API client and queries, push handlers (`public/push-sw.js`). |
 | `frontend/functions/` | The same-origin proxy. |
 | `backend/src/routes/` | `auth.ts` (Google OAuth, JWT cookie), `api.ts` (REST), error codes. |
-| `backend/src/services/` | Players and guests, compagnie and removal votes, matches, ratings, stats, deletion votes, notifications, matches in progress, searches for players, push subscriptions. |
+| `backend/src/services/` | Players and guests, compagnie and removal votes, matches, ratings, stats, deletion votes, notifications, matches in progress, searches for players, push subscriptions, why a match moved the points (`pointsSummary.ts`) and the Vecchio who retells it (`explain.ts`). |
 | `backend/src/push/` | Web Push protocol (encryption, VAPID) on WebCrypto. |
 | `backend/src/rating/` | The Bradley–Terry engine and its weights ([ranking.md](ranking.md)). |
 | `backend/migrations/` | D1 schema, applied in order by CI. |
@@ -216,6 +218,10 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
 | 2026-12-02 | Web Push with VAPID, encrypted with WebCrypto in the Worker ([design](design/lfg.md)) | Reaches a phone with the app closed, free, no third-party account | A push provider (OneSignal, FCM: account, SDK, a third party sees who gets what); bell only (needs the app open); the `web-push` package (needs Node crypto) |
 | 2026-12-02 | Live state by polling, not WebSockets ([lfg](design/lfg.md), [ongoing matches](design/live-matches.md)) | Answers and scores change every few minutes; one kind of backend | Durable Objects with WebSockets |
 | 2026-12-02 | A match in progress is reported best-effort by the scorekeeper's phone ([design](design/live-matches.md)) | Shows it live without making scoring depend on the network | Sending each hand through the outbox |
+| 2026-12-17 | "Perché questi punti?": a summary worked out by the code (favourites, sets that cancel out, margins, the match bonus, the ± cap, the refit), behind one button: the Vecchio (Workers AI, gpt-oss-120b) only retells it in his voice, for signed-in players, not cached; when he's asleep (failing, out of the free allocation, or signed out) the summary is shown as is | The players want the real reasons, not a story: models asked to reason on the numbers (Mistral 24B, gpt-oss-120b) got who-won-what wrong on real matches; retelling a correct text under strict rules keeps the facts; Mistral Small was faithful but flat | The model reasoning on the raw numbers; bigger models (not on the Workers Free plan); caching in D1 |
+| 2026-12-17 | Ratings: half-life 90 days (was 180), match bonus 1 set (was 0.5), prior τ 0.40 (was 0.35) | The group plays daily; a won 2–1 barely moved anyone; a slightly wider board without overturning the ranking they like. Simulated on the real data: ratings move by 8 points at most | 60 days (follows form too closely); τ 0.5–0.7 (newcomers swing far more) |
+| 2026-12-17 | A match's "before" ratings are refitted without it, not read from the stored table | Same numbers normally; after a formula change the shift isn't charged to the first match recorded | A one-off recompute at deploy (needs an admin endpoint, and one forgotten call breaks it) |
+| 2026-12-17 | A set's target can change mid-set, unless a team already passed the new one before the last hand | Players agree to lengthen or shorten at the table; the rule keeps the match valid for the server | Fixed target; allowing any target (the set would have ended earlier and `matchProblem` refuses it) |
 
 ## 10. Risks and technical debt
 
