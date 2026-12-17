@@ -1,19 +1,21 @@
 <script lang="ts">
 /** The Vecchio's poses, one picture each in public/vecchio/. */
-const POSES = ["attesa", "chiusa", "aperta", "brontola", "dito", "conti", "dorme", "sbatte", "scuote", "brinda", "sbuffa"] as const;
+const POSES = ["chiusa", "aperta", "dito", "conti", "dorme", "sbatte", "scuote", "brinda", "sbuffa"] as const;
 export type Pose = (typeof POSES)[number];
 </script>
 
 <script setup lang="ts">
 /**
  * An old video game's dialog box: the Vecchio's portrait in the bottom-right
- * corner. Given `text`, he types it out a few letters at a time, moving his
- * mouth, pointing first, pulling `reaction` halfway and toasting at the end;
- * a tap shows it all. Given `pose`, he holds it over the default slot.
+ * corner. Given `text`, he types it out a few letters at a time: pointing
+ * first, then moving his mouth, then from halfway on holding `reaction`, the
+ * scene for this match (a toast when nothing stands out), to the end; a tap shows it all. Given `pose`, he
+ * holds it over the default slot.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 const props = defineProps<{ pose?: Pose; text?: string; reaction?: Pose }>();
+const scene = computed(() => props.reaction ?? "brinda");
 
 const CHARS_PER_TICK = 2;
 const TICK_MS = 30;
@@ -41,12 +43,9 @@ function src(p: Pose) {
 
 const frame = computed<Pose>(() => {
   if (props.pose) return props.pose;
-  if (reduced) return "attesa";
-  if (!typing.value) return "brinda";
   const n = shown.value;
-  const middle = props.text!.length * 0.45;
+  if (n >= props.text!.length * 0.45) return scene.value;
   if (n < 80) return "dito";
-  if (props.reaction && n >= middle && n < middle + 100) return props.reaction;
   return Math.floor(n / 8) % 2 ? "aperta" : "chiusa";
 });
 </script>
@@ -63,7 +62,7 @@ const frame = computed<Pose>(() => {
     <slot />
     <div class="foot">
       <slot name="foot" />
-      <img class="portrait" :src="src(frame)" alt="" width="150" height="150" />
+      <img class="portrait" :src="src(frame)" alt="" width="200" height="200" />
     </div>
   </div>
 </template>
@@ -112,9 +111,9 @@ const frame = computed<Pose>(() => {
 }
 .portrait {
   flex: none;
-  width: 150px;
-  height: 150px;
-  margin: -12px -10px 0 auto;
+  width: 200px;
+  height: 200px;
+  margin: -24px -14px 0 auto;
 }
 .sr-only {
   position: absolute;

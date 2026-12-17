@@ -12,9 +12,9 @@ const { data: match, isLoading, error } = useMatch(() => props.id);
 const openSet = ref<number | null>(null);
 const explain = useExplainMatch();
 // shortcut: reads the summary's own words (services/pointsSummary.ts); a renamed sentence only costs the gesture.
-const reaction = computed<Pose>(() => {
+const reaction = computed<Pose | undefined>(() => {
   const said = explain.data.value?.lines.join(" ") ?? "";
-  return said.includes("sfavoriti") ? "sbatte" : said.includes("si compensano") ? "scuote" : "brontola";
+  return said.includes("sfavoriti") ? "sbatte" : said.includes("si compensano") ? "scuote" : undefined;
 });
 
 // Looking at a match means looking at its compagnia: "← Partite" and the
