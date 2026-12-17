@@ -5,11 +5,17 @@ import { useExplainMatch, useMatch } from "@/api/queries";
 import { useCurrentGroup } from "@/composables/group";
 import PlayerChip from "@/components/PlayerChip.vue";
 import DeletionPanel from "@/components/DeletionPanel.vue";
+import VecchioDialog, { type Pose } from "@/components/VecchioDialog.vue";
 
 const props = defineProps<{ id: string }>();
 const { data: match, isLoading, error } = useMatch(() => props.id);
 const openSet = ref<number | null>(null);
 const explain = useExplainMatch();
+// shortcut: reads the summary's own words (services/pointsSummary.ts); a renamed sentence only costs the gesture.
+const reaction = computed<Pose>(() => {
+  const said = explain.data.value?.lines.join(" ") ?? "";
+  return said.includes("sfavoriti") ? "sbatte" : said.includes("si compensano") ? "scuote" : "brontola";
+});
 
 // Looking at a match means looking at its compagnia: "← Partite" and the
 // leaderboard follow, and a match just sent lands you on the one it changed.
@@ -75,20 +81,24 @@ const when = computed(() =>
       </section>
 
       <section v-if="!match.voided && match.ratingChanges.length" class="explain">
-        <template v-if="!explain.data.value">
-          <button class="btn ghost block" :disabled="explain.isPending.value" @click="explain.mutate(match.id)">
-            {{ explain.isPending.value ? "👴 Il Vecchio fa i conti sul tovagliolo…" : "👴 Perché questi punti?" }}
+        <VecchioDialog v-if="explain.isPending.value" pose="conti">
+          <p class="text">Aspetta, burdèl, faccio i conti sul tovagliolo…</p>
+        </VecchioDialog>
+        <template v-else-if="!explain.data.value">
+          <VecchioDialog v-if="explain.error.value" pose="sbuffa">
+            <p class="text">{{ explain.error.value.message }}</p>
+          </VecchioDialog>
+          <button class="btn ghost block why" @click="explain.mutate(match.id)">
+            <img src="/vecchio/icona.webp" alt="" width="32" height="32" />
+            Perché questi punti?
           </button>
-          <p v-if="explain.error.value" class="error">{{ explain.error.value.message }}</p>
         </template>
-        <div v-else-if="explain.data.value.text" class="card answer">
-          <p class="muted small-title">👴 Il Vecchio dice</p>
-          <p class="text">{{ explain.data.value.text }}</p>
-          <RouterLink to="/formula" class="formula-link muted">La formula, per chi vuole i conti →</RouterLink>
-        </div>
+        <VecchioDialog v-else-if="explain.data.value.text" :text="explain.data.value.text" :reaction="reaction">
+          <template #foot><RouterLink to="/formula" class="formula-link muted">La formula, per chi vuole i conti →</RouterLink></template>
+        </VecchioDialog>
         <!-- The Vecchio is asleep (out of today's free allocation, or signed out): the summary he'd have retold. -->
-        <div v-else class="card answer">
-          <p class="muted small-title">👴💤 Il Vecchio dorme, ecco i suoi appunti</p>
+        <VecchioDialog v-else pose="dorme">
+          <p class="muted small-title">S'è addormentato: ecco i suoi appunti</p>
           <p
             v-for="(line, i) in explain.data.value.lines"
             :key="i"
@@ -97,8 +107,8 @@ const when = computed(() =>
           >
             {{ line.replace(/^- /, "") }}
           </p>
-          <RouterLink to="/formula" class="formula-link muted">La formula, per chi vuole i conti →</RouterLink>
-        </div>
+          <template #foot><RouterLink to="/formula" class="formula-link muted">La formula, per chi vuole i conti →</RouterLink></template>
+        </VecchioDialog>
       </section>
 
       <h2 class="section-title">Set</h2>
@@ -202,39 +212,43 @@ const when = computed(() =>
 }
 .explain {
   display: grid;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 18px;
+  margin-top: 18px;
 }
-.answer .line {
+.explain .line {
   margin: 0 0 6px;
   line-height: 1.45;
 }
-.answer .player {
+.explain .player {
   padding-left: 10px;
   border-left: 3px solid var(--line);
 }
-.answer .aside {
+.explain .aside {
   padding-left: 13px;
   font-size: 0.9rem;
   color: var(--ink-2);
 }
-.answer {
-  padding: 12px 14px;
-}
-.answer .small-title {
+.explain .small-title {
   margin: 0 0 6px;
   font-size: 0.8rem;
   font-weight: 700;
 }
+.explain .text {
+  margin: 0;
+  line-height: 1.5;
+}
 .formula-link {
-  display: inline-block;
-  margin-top: 8px;
+  margin-bottom: 12px;
   font-size: 0.8rem;
 }
-.answer .text {
-  margin: 0;
-  white-space: pre-line;
-  line-height: 1.45;
+.why {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.why img {
+  border-radius: 50%;
 }
 .sets-list {
   display: grid;
