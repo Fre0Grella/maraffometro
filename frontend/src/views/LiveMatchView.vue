@@ -64,6 +64,7 @@ function undo() {
 
 // ── Who is di mano ──────────────────────────────────────────────────────
 const choosingMano = ref(false);
+const changingTarget = ref(false);
 function chooseMano(seat: Seat) {
   live.setMano(seat);
   choosingMano.value = false;
@@ -141,10 +142,10 @@ onBeforeUnmount(() => {
   <main v-if="live.state" class="live">
     <header class="bar">
       <button class="icon" aria-label="Menu partita" @click="menu = true">☰</button>
-      <div class="setinfo">
+      <button class="setinfo" aria-label="Cambia la lunghezza del set" @click="changingTarget = true">
         <strong>Set {{ setNumber }}</strong>
-        <span class="muted">a {{ target }}</span>
-      </div>
+        <span class="muted">a {{ target }} <span class="change">cambia</span></span>
+      </button>
       <div class="setsWon num" aria-label="Set vinti">
         <span class="team-a">{{ setsWon[0] }}</span>–<span class="team-b">{{ setsWon[1] }}</span>
       </div>
@@ -274,6 +275,25 @@ onBeforeUnmount(() => {
       </div>
     </BottomSheet>
 
+    <BottomSheet :open="changingTarget" title="Lunghezza del set" @close="changingTarget = false">
+      <p class="muted">Allunga o accorcia il set {{ setNumber }}: i punti fatti finora restano.</p>
+      <div class="next">
+        <button
+          v-for="t in SET_TARGETS"
+          :key="t"
+          class="btn"
+          :class="{ ghost: t !== target }"
+          :disabled="!live.targetFits(t)"
+          @click="live.changeTarget(t); changingTarget = false"
+        >
+          A {{ t }}
+        </button>
+      </div>
+      <p v-if="SET_TARGETS.some((t) => !live.targetFits(t))" class="muted small">
+        Non si può accorciare sotto un punteggio già superato prima dell'ultima mano.
+      </p>
+    </BottomSheet>
+
     <BottomSheet :open="finishing" title="Fine partita" @close="finishing = false">
       <div v-if="result" class="summary">
         <p v-if="result.winner === null" class="big">Pareggio, {{ result.setsWon[0] }}–{{ result.setsWon[1] }}</p>
@@ -295,6 +315,7 @@ onBeforeUnmount(() => {
     <BottomSheet :open="menu" title="Partita" @close="menu = false">
       <div class="menu">
         <RouterLink to="/" class="btn ghost block">Vai alla classifica <small class="muted">(la partita resta qui)</small></RouterLink>
+        <button class="btn ghost block" @click="menu = false; changingTarget = true">Cambia lunghezza del set</button>
         <button class="btn ghost block" :disabled="live.handCount === 0" @click="menu = false; finishing = true">
           Termina adesso
         </button>
@@ -330,6 +351,19 @@ onBeforeUnmount(() => {
   text-align: center;
   display: grid;
   line-height: 1.15;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.setinfo .change {
+  font-size: 0.8rem;
+  text-decoration: underline;
+}
+.small {
+  font-size: 0.85rem;
+  margin: 10px 0 0;
 }
 .setsWon {
   white-space: nowrap;

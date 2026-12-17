@@ -97,6 +97,8 @@ a new account.
 - The first hand is led by whoever has the 4 of denari; then the lead rotates.
   A following set carries on the rotation; a tie-break (sets level) asks for the
   4 of denari again. Both can be overridden at the table.
+- A set can be lengthened or shortened while it is played (tap "a 41"), but
+  not below a score a team already passed before the last hand.
 - A match is any number of sets. It can be stopped at any time: finished sets
   count, an unfinished one only feeds the statistics. Level sets = draw.
 - Only someone seated can record a match. Deleting one is a vote: a registered
