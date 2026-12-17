@@ -62,7 +62,7 @@ const frame = computed<Pose>(() => {
     <slot />
     <div class="foot">
       <slot name="foot" />
-      <img class="portrait" :src="src(frame)" alt="" width="150" height="150" />
+      <img class="portrait" :src="src(frame)" alt="" width="200" height="200" />
     </div>
   </div>
 </template>
@@ -111,9 +111,9 @@ const frame = computed<Pose>(() => {
 }
 .portrait {
   flex: none;
-  width: 150px;
-  height: 150px;
-  margin: -12px -10px 0 auto;
+  width: 200px;
+  height: 200px;
+  margin: -24px -14px 0 auto;
 }
 .sr-only {
   position: absolute;
