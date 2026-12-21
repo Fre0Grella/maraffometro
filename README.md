@@ -111,3 +111,5 @@ a new account.
 ## License
 
 [AGPL-3.0](LICENSE).
+
+Card pictures: ["Carte piacentine al completo"](https://commons.wikimedia.org/wiki/File:Carte_piacentine_al_completo.jpg) by Florixc, public domain.
