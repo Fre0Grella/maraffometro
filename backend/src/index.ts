@@ -24,4 +24,5 @@ export function createApp() {
   return app;
 }
 
+export { OnlineTable } from "./online/table";
 export default createApp();

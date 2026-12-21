@@ -20,6 +20,9 @@
   // several calls, each with its own CPU budget (services/push.ts). Not
   // inherited by env.local, where batches simply go one after another.
   "services": [{ "binding": "SELF", "service": "maraffometro-api" }],
+  // One object per online table (src/online/table.ts).
+  "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "OnlineTable" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OnlineTable"] }],
   // Workers AI, for "Perché questi punti?" (services/explain.ts).
   "ai": { "binding": "AI" },
   "vars": {
@@ -38,6 +41,7 @@
           "migrations_dir": "migrations"
         }
       ],
+      "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "OnlineTable" }] },
       // Always remote (there is no local model): needs `wrangler login`, and
       // each click spends a little of the account's free daily allocation.
       "ai": { "binding": "AI", "remote": true },

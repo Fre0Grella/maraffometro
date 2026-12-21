@@ -1,3 +1,5 @@
+import type { OnlineTable } from "./online/table";
+
 export type Bindings = {
   db: D1Database;
   JWT_SECRET: string;
@@ -21,6 +23,8 @@ export type Bindings = {
    * several calls, each with its own CPU budget. Absent locally and in tests.
    */
   SELF?: Fetcher;
+  /** One Durable Object per online table, named by its id. */
+  TABLES: DurableObjectNamespace<OnlineTable>;
   /** Workers AI, for "Perché questi punti?". Absent locally and in tests unless bound. */
   AI?: Ai;
   /** "local" only under `wrangler dev --env local`; enables the demo sign-in. */

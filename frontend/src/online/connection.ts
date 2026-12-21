@@ -11,6 +11,8 @@ import {
 } from "@maraffometro/shared";
 
 const RETRY_MS = [500, 1000, 2000, 5000];
+/** A phone that lost signal often isn't told: no answer to a ping by the next one means the line is dead. */
+const PING_MS = 15_000;
 
 interface TableConnectionState {
   /** `closed`: the match is on and this player isn't in it. */
@@ -46,6 +48,7 @@ export function useTable(id: string) {
   });
   let socket: WebSocket | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let answered = true;
   let attempts = 0;
   let n = 0;
 
@@ -79,19 +82,37 @@ export function useTable(id: string) {
     socket = ws;
     ws.onopen = () => {
       attempts = 0;
+      answered = true;
       state.status = "open";
     };
-    ws.onmessage = (e) => receive(JSON.parse(e.data as string) as FromTable);
+    ws.onmessage = (e) => {
+      answered = true;
+      if (e.data !== "pong") receive(JSON.parse(e.data as string) as FromTable);
+    };
     ws.onclose = (e) => {
       if (socket !== ws) return;
+      if (e.code !== CLOSED_NOT_SEATED) return reconnect();
       socket = null;
-      if (e.code === CLOSED_NOT_SEATED) {
-        state.status = "closed";
-        return;
-      }
-      state.status = "connecting";
-      timer = setTimeout(connect, RETRY_MS[Math.min(attempts++, RETRY_MS.length - 1)]);
+      state.status = "closed";
     };
+  }
+
+  function reconnect() {
+    socket = null;
+    state.status = "connecting";
+    timer = setTimeout(connect, RETRY_MS[Math.min(attempts++, RETRY_MS.length - 1)]);
+  }
+
+  function ping() {
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    if (!answered) {
+      const dead = socket;
+      reconnect();
+      dead.close();
+      return;
+    }
+    answered = false;
+    socket.send("ping");
   }
 
   /** Back in the app, or the signal is back: don't wait for the next retry. */
@@ -104,11 +125,13 @@ export function useTable(id: string) {
   }
 
   connect();
+  const pinging = setInterval(ping, PING_MS);
   document.addEventListener("visibilitychange", retryNow);
   window.addEventListener("online", retryNow);
   onScopeDispose(() => {
     document.removeEventListener("visibilitychange", retryNow);
     window.removeEventListener("online", retryNow);
+    clearInterval(pinging);
     clearTimeout(timer);
     const ws = socket;
     socket = null;
