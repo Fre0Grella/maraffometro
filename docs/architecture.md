@@ -96,6 +96,7 @@ Design docs:
 | Leaderboard: hiding provisional players | [design/leaderboard-filter.md](design/leaderboard-filter.md) | implemented |
 | Ongoing matches | [design/live-matches.md](design/live-matches.md) | implemented |
 | Cerca giocatori (push) | [design/lfg.md](design/lfg.md) | implemented |
+| Partite online | [design/online-matches.md](design/online-matches.md) | approved |
 
 ## 6. Runtime
 
@@ -222,6 +223,8 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
 | 2026-12-17 | Ratings: half-life 90 days (was 180), match bonus 1 set (was 0.5), prior τ 0.40 (was 0.35) | The group plays daily; a won 2–1 barely moved anyone; a slightly wider board without overturning the ranking they like. Simulated on the real data: ratings move by 8 points at most | 60 days (follows form too closely); τ 0.5–0.7 (newcomers swing far more) |
 | 2026-12-17 | A match's "before" ratings are refitted without it, not read from the stored table | Same numbers normally; after a formula change the shift isn't charged to the first match recorded | A one-off recompute at deploy (needs an admin endpoint, and one forgotten call breaks it) |
 | 2026-12-17 | A set's target can change mid-set, unless a team already passed the new one before the last hand | Players agree to lengthen or shorten at the table; the rule keeps the match valid for the server | Fixed target; allowing any target (the set would have ended earlier and `matchProblem` refuses it) |
+| 2026-12-22 | Online matches on one Durable Object per table, with hibernating WebSockets ([design](design/online-matches.md)) | Real time, free, the same provider; the server deals, so no phone holds the others' cards | Peer to peer (one phone deals and hosts; a relay is still needed on some networks); polling (too slow for a card game); a hosted realtime service (another account) |
+| 2026-12-22 | Online matches count in the ranking, badged in the history | Friends don't cheat; one ranking | Not rated; a separate leaderboard |
 
 ## 10. Risks and technical debt
 
@@ -247,6 +250,14 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
 | **Claim code** | A one-time code that lets a signed-in player take over a guest's history. |
 | **Outbox** | Finished matches stored on the phone until the server has them. |
 | **Ricerca (search for players)** | *Cerca chi manca*: a call to the compagnia for the empty seats at a table. |
+| **Partita online** | A match played in the app, each player on their own phone, instead of scored at a real table. Counts like any other; badged in the history. |
+| **Chiamata (call)** | What the player leading a trick may say about the suit of the card they play. It must be true. |
+| **Volo** | The call for "I have no more cards of this suit". |
+| **Busso** | The call that usually means "I have a good card of this suit"; no strict rule. Not to be confused with *bussare al mazzo*. |
+| **Fuori tutto** | Said with the trump call: "I have none of the ace, 2 and 3 of trumps". |
+| **Bussare al mazzo** | Knocking on the deck instead of cutting it: the dealer then deals in any order and batch size. The lead doesn't change. |
+| **Striscio** | The call for "I have exactly one more card of this suit". |
+| **In pausa (paused)** | An online match someone had to leave: cards kept, resumed when all four are back. Never resumed, it isn't recorded. |
 | **In corso** | A match being scored right now, as its scorekeeper's phone last reported it. |
 | **VAPID** | The key pair that signs the server's pushes, so push services know who is sending. |
 | **Refit** | Recomputing all ratings from the history. |
