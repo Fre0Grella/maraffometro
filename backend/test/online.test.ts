@@ -38,7 +38,7 @@ class Phone {
     await this.table.object.webSocketClose();
   }
   last<T extends FromTable["type"]>(type: T) {
-    return this.heard.findLast((m) => m.type === type) as Extract<FromTable, { type: T }> | undefined;
+    return this.heard.filter((m) => m.type === type).at(-1) as Extract<FromTable, { type: T }> | undefined;
   }
   get view(): TableView {
     return this.last("view")!.view;
