@@ -131,6 +131,8 @@ export interface MatchSummaryDTO {
   recordedBy: PlayerDTO;
   voided: boolean;
   groupId: string;
+  /** Played in the app instead of scored at a real table. */
+  online: boolean;
 }
 
 export interface RatingChangeDTO {

@@ -24,7 +24,7 @@ const when = computed(() =>
 <template>
   <RouterLink :to="`/matches/${match.id}`" class="match card" :class="{ voided: match.voided }">
     <div class="meta">
-      <span>{{ when }}</span>
+      <span>{{ when }}<span v-if="match.online" class="tag online"> online</span></span>
       <span v-if="match.voided" class="tag">annullata</span>
       <span v-else-if="outcome" class="tag" :class="outcome">{{ outcome === "W" ? "Vinta" : outcome === "L" ? "Persa" : "Pari" }}</span>
     </div>
@@ -74,6 +74,9 @@ const when = computed(() =>
 }
 .tag.L {
   color: var(--danger);
+}
+.tag.online {
+  color: var(--gold);
 }
 .body {
   display: grid;

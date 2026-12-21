@@ -55,7 +55,7 @@ const when = computed(() =>
 
     <template v-else-if="match">
       <p class="when muted">
-        <template v-if="groups.length > 1"><RouterLink :to="`/c/${match.group.slug}`">{{ match.group.name }}</RouterLink> · </template>{{ when }}
+        <template v-if="groups.length > 1"><RouterLink :to="`/c/${match.group.slug}`">{{ match.group.name }}</RouterLink> · </template>{{ when }}<span v-if="match.online" class="tag online"> online</span>
       </p>
       <p v-if="match.voided" class="voided">
         Partita eliminata<template v-if="match.deletion?.status === 'approved'"> dalla maggioranza dei giocatori</template>:
@@ -154,6 +154,14 @@ const when = computed(() =>
 }
 .when::first-letter {
   text-transform: uppercase;
+}
+.tag {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.tag.online {
+  color: var(--gold);
 }
 .voided {
   padding: 10px 12px;
