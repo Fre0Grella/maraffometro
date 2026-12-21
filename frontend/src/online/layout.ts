@@ -48,10 +48,8 @@ export function fan(count: number, width: number, open: boolean): Fan {
   return { left: (width - cardWidth - step * Math.max(count - 1, 0)) / 2, step, cardWidth, count };
 }
 
-/** The card under `x`; outside the fan null, or the nearest end when `clamp` (the finger is sliding). */
-export function fanHit(f: Fan, x: number, clamp = false): number | null {
-  const right = f.left + f.step * (f.count - 1) + f.cardWidth;
-  if (f.count === 0 || (!clamp && (x < f.left || x > right))) return null;
+/** The card a finger sliding at `x` is on; past either end, the last one. */
+export function fanHit(f: Fan, x: number): number {
   return Math.max(0, Math.min(f.count - 1, Math.floor((x - f.left) / (f.step || f.cardWidth))));
 }
 

@@ -144,19 +144,13 @@ const others = computed(() => SEATS.filter((s) => s !== me.value));
   display: flex;
   flex-direction: column;
   gap: 4px;
-  height: 100dvh;
+  min-height: 0;
+  width: 100%;
   max-width: 480px;
   margin: 0 auto;
   overflow: hidden;
   background: var(--felt);
   color: #f4ecdd;
-}
-/* On a wide screen the felt carries on around the table. */
-@media (min-width: 481px) {
-  .felt {
-    box-shadow: 0 0 0 100vmax var(--felt);
-    clip-path: inset(0 -100vmax);
-  }
 }
 main {
   flex: 1;

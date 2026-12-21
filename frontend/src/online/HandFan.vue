@@ -26,16 +26,16 @@ let slid = false;
 const shape = computed(() => fan(props.cards.length, width.value, pressing.value));
 
 const xOf = (e: PointerEvent) => e.clientX - root.value!.getBoundingClientRect().left;
-function cardAt(i: number | null): Card | null {
-  const card = i === null ? undefined : props.cards[i];
+function cardAt(i: number): Card | null {
+  const card = props.cards[i];
   return card && props.playable.includes(card) ? card : null;
 }
 
 function down(e: PointerEvent) {
   if (e.button > 0) return;
-  // A tap picks what is seen, so it's measured on the closed fan.
-  const i = fanHit(fan(props.cards.length, width.value, false), xOf(e));
-  if (i === null) return emit("select", null);
+  // A tap picks the card that is seen there, tilted as it is.
+  const i = props.cards.indexOf((e.target as Element).closest<HTMLElement>("[data-card]")?.dataset.card as Card);
+  if (i < 0) return emit("select", null);
   root.value!.setPointerCapture?.(e.pointerId);
   startX = e.clientX;
   slid = false;
@@ -45,7 +45,7 @@ function down(e: PointerEvent) {
 function move(e: PointerEvent) {
   if (!pressing.value || (!slid && Math.abs(e.clientX - startX) < 8)) return;
   slid = true;
-  hover.value = cardAt(fanHit(shape.value, xOf(e), true));
+  hover.value = cardAt(fanHit(shape.value, xOf(e)));
 }
 function up() {
   if (!pressing.value) return;

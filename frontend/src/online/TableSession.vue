@@ -66,7 +66,7 @@ watch(
   <template v-else>
     <p v-if="state.status === 'connecting'" class="reconnect" role="status">Riconnessione…</p>
 
-    <div class="session" :inert="!!view.paused">
+    <div class="session" :class="{ playing }" :inert="!!view.paused">
       <nav class="bar" aria-label="Tavolo">
         <RouterLink to="/" class="home muted">← Home</RouterLink>
         <template v-if="playing">
@@ -104,6 +104,18 @@ watch(
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   min-height: 100dvh;
+}
+/* A grid item with auto margins shrinks to its content. */
+.session > :deep(.page) {
+  width: 100%;
+}
+/* While playing nothing scrolls: the table fills what the bar leaves, on felt from edge to edge. */
+.session.playing {
+  height: 100dvh;
+  background: var(--felt);
+}
+.playing .home {
+  color: #f4ecdd;
 }
 .bar {
   display: flex;

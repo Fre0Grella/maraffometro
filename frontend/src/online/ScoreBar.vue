@@ -43,8 +43,7 @@ const target = computed(() => props.view.sets.at(-1)?.target ?? props.view.targe
   display: flex;
   align-items: center;
   gap: 10px;
-  /* The menu button sits in the top-right corner. */
-  padding: 6px 52px 6px 10px;
+  padding: 6px 10px;
   min-height: 52px;
   background: rgba(0, 0, 0, 0.25);
 }

@@ -14,12 +14,10 @@ describe("table layout", () => {
       expect(f.left).toBeGreaterThanOrEqual(0);
       expect(f.left + f.step * 9 + f.cardWidth).toBeLessThanOrEqual(348);
       for (let i = 0; i < 10; i++) expect(fanHit(f, f.left + f.step * i + 1)).toBe(i);
-      expect(fanHit(f, f.left - 1)).toBeNull();
-      expect(fanHit(f, -50, true)).toBe(0);
-      expect(fanHit(f, 999, true)).toBe(9);
+      expect(fanHit(f, -50)).toBe(0);
+      expect(fanHit(f, 999)).toBe(9);
     }
     expect(fanHit(fan(1, 348, true), 174)).toBe(0);
-    expect(fanHit(fan(0, 348, true), 174)).toBeNull();
   });
 
   it("accepts only dealings of ten cards from storage", () => {
