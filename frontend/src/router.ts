@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/vue-query";
 import type { MeDTO } from "@maraffometro/shared";
 import { api, ApiError } from "@/api/client";
 import { keys } from "@/api/queries";
+import { rememberPendingPath } from "@/composables/group";
 
 const RELOAD_KEY = "maraffometro.chunk-reload";
 
@@ -37,6 +38,8 @@ export function createAppRouter(queryClient: QueryClient) {
       { path: "/c/:slug", name: "compagnia", component: () => import("@/views/CompagniaView.vue"), props: true },
       { path: "/new", name: "new", component: () => import("@/views/NewMatchView.vue"), meta: { auth: true } },
       { path: "/table", name: "live", component: () => import("@/views/LiveMatchView.vue"), meta: { auth: true } },
+      // A friends' online table, opened from the link they shared.
+      { path: "/online/:id", name: "online", component: () => import("@/views/OnlineView.vue"), props: true, meta: { auth: true } },
       { path: "/profile", name: "profile", component: () => import("@/views/ProfileView.vue"), meta: { auth: true } },
       {
         path: "/notifications",
@@ -78,7 +81,9 @@ export function createAppRouter(queryClient: QueryClient) {
     }).catch(() => undefined);
     // Offline with no answer: let the live tracker open anyway, it needs no server.
     if (me === undefined) return true;
-    return me ? true : { name: "login" };
+    if (me) return true;
+    if (to.name === "online") rememberPendingPath(to.fullPath);
+    return { name: "login" };
   });
 
   return router;

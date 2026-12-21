@@ -41,6 +41,7 @@ const MESSAGES: Record<string, string> = {
   lfg_table_full: "Il tavolo è già al completo",
   lfg_not_available: "Puoi prendere solo chi ha detto che viene",
   lfg_needs_a_seat: "Siediti al tavolo e lascia almeno un posto libero",
+  online_not_found: "Tavolo non trovato",
   push_unavailable: "Le notifiche non sono disponibili",
   google_not_configured: "L'accesso con Google non è ancora configurato",
   server_error: "Errore del server, riprova",

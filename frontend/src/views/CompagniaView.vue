@@ -11,8 +11,9 @@ import {
   useRenameGroup,
   useVoteRemoval,
 } from "@/api/queries";
-import { rememberPendingGroup, useCurrentGroup } from "@/composables/group";
+import { rememberPendingPath, useCurrentGroup } from "@/composables/group";
 import PlayerChip from "@/components/PlayerChip.vue";
+import { useShare } from "@/composables/share";
 
 /**
  * The page behind a compagnia's invite link: who's in it, for anyone; the
@@ -43,7 +44,7 @@ watch(
 const link = computed(() => `${window.location.origin}/c/${props.slug}`);
 
 function signIn() {
-  rememberPendingGroup(props.slug);
+  rememberPendingPath(`/c/${props.slug}`);
   router.push("/login");
 }
 
@@ -59,20 +60,10 @@ function showBoard() {
 }
 
 // ── Invite ──────────────────────────────────────────────────────────────
-const copied = ref(false);
-async function share() {
-  const text = `Entra nella compagnia «${group.value?.name}» su Maraffometro`;
-  try {
-    if (navigator.share) {
-      await navigator.share({ title: group.value?.name, text, url: link.value });
-      return;
-    }
-    await navigator.clipboard.writeText(link.value);
-    copied.value = true;
-    setTimeout(() => (copied.value = false), 2000);
-  } catch {
-    // Share sheet dismissed, or no clipboard: the link is on screen anyway.
-  }
+const { copied, share } = useShare();
+function invite() {
+  const name = group.value?.name;
+  share({ title: name, text: `Entra nella compagnia «${name}» su Maraffometro`, url: link.value });
 }
 
 // ── Rename ──────────────────────────────────────────────────────────────
@@ -152,7 +143,7 @@ const failure = computed(
             Chi apre questo link può entrare. Oppure siedilo al tavolo: chi gioca una partita qui ne fa parte.
           </p>
           <code class="link">{{ link }}</code>
-          <button class="btn small" @click="share">{{ copied ? "Copiato" : "Condividi il link" }}</button>
+          <button class="btn small" @click="invite">{{ copied ? "Copiato" : "Condividi il link" }}</button>
         </section>
 
         <template v-if="group.removals.length">

@@ -6,8 +6,8 @@ import { readStored as read, writeStored as write } from "./storage";
 const KEY = "maraffometro.group";
 /** The last compagnia whose link was opened on this device, member or not. */
 const VISITED_KEY = "maraffometro.visited-group";
-/** After a compagnia link opened while signed out: where to go once signed in. */
-const PENDING_KEY = "maraffometro.pending-group";
+/** After a shared link opened while signed out: where to go once signed in. */
+const PENDING_KEY = "maraffometro.pending-path";
 
 function readVisited(): GroupRefDTO | null {
   try {
@@ -49,13 +49,13 @@ export function useCurrentGroup() {
   return { groups, current, select, view };
 }
 
-export function rememberPendingGroup(slug: string | null): void {
-  write(PENDING_KEY, slug);
+export function rememberPendingPath(path: string): void {
+  write(PENDING_KEY, path);
 }
 
-/** The compagnia link to come back to after signing in, read once. */
-export function takePendingGroup(): string | null {
-  const slug = read(PENDING_KEY);
+/** The link to come back to after signing in, read once. */
+export function takePendingPath(): string | null {
+  const path = read(PENDING_KEY);
   write(PENDING_KEY, null);
-  return slug;
+  return path;
 }

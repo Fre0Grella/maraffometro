@@ -6,7 +6,7 @@ import { useRegisterSW } from "virtual:pwa-register/vue";
 import type { PickablePlayerDTO } from "@maraffometro/shared";
 import { api } from "@/api/client";
 import { invalidateResults, keys, useMe } from "@/api/queries";
-import { takePendingGroup, useCurrentGroup } from "@/composables/group";
+import { takePendingPath, useCurrentGroup } from "@/composables/group";
 import { online } from "@/composables/pwa";
 import { refreshPush } from "@/composables/push";
 import { reportLiveMatch } from "@/composables/liveReporter";
@@ -24,9 +24,9 @@ const live = useLiveMatch();
 const outbox = useOutbox();
 const qc = useQueryClient();
 
-const onTable = computed(() => route.name === "live");
+const onTable = computed(() => route.name === "live" || route.name === "online");
 /** Not where it would lead nowhere new: the table, starting a match, signing in. */
-const showPlay = computed(() => !["live", "new", "login"].includes(route.name as string));
+const showPlay = computed(() => !["live", "online", "new", "login"].includes(route.name as string));
 const waiting = computed(() => outbox.pending.filter((p) => !p.error).length);
 const refused = computed(() => outbox.pending.filter((p) => p.error).length);
 
@@ -59,13 +59,13 @@ watch(
   { immediate: true },
 );
 
-// Opened a compagnia link while signed out, then signed in: back to it.
+// Opened a shared link while signed out, then signed in: back to it.
 watch(
   me,
   (player) => {
     if (!player) return;
-    const slug = takePendingGroup();
-    if (slug) router.replace(`/c/${slug}`);
+    const path = takePendingPath();
+    if (path) router.replace(path);
   },
   { immediate: true },
 );
