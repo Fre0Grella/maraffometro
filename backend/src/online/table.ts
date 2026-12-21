@@ -191,7 +191,7 @@ export class OnlineTable extends DurableObject<Bindings> {
       return;
     }
     this.saved = null;
-    for (const socket of this.sockets()) socket.close(CLOSED_NOT_SEATED, "table closed");
+    for (const socket of this.sockets()) socket.close(1000, "table forgotten");
     await this.ctx.storage.deleteAll();
   }
 

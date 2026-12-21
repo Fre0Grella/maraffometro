@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useQueryClient } from "@tanstack/vue-query";
-import { invalidateResults } from "@/api/queries";
+import { invalidateResults, keys } from "@/api/queries";
 import BottomSheet from "@/components/BottomSheet.vue";
 import { useTable } from "./connection";
 import EndVote from "./EndVote.vue";
@@ -38,8 +38,16 @@ function leave() {
   menu.value = false;
 }
 
-// Recorded: the leaderboard, the history and the rest have changed.
 const qc = useQueryClient();
+// The line dropped: perhaps the table is gone, and the page should say so instead of retrying for ever.
+watch(
+  () => state.status,
+  (status) => {
+    if (status === "connecting") void qc.invalidateQueries({ queryKey: keys.online(props.id) });
+  },
+);
+
+// Recorded: the leaderboard, the history and the rest have changed.
 watch(
   () => state.recorded,
   (recorded) => {
