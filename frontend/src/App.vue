@@ -7,6 +7,7 @@ import type { PickablePlayerDTO } from "@maraffometro/shared";
 import { api } from "@/api/client";
 import { invalidateResults, keys, useMe } from "@/api/queries";
 import { takePendingPath, useCurrentGroup } from "@/composables/group";
+import { openTable } from "@/composables/openTable";
 import { online } from "@/composables/pwa";
 import { refreshPush } from "@/composables/push";
 import { reportLiveMatch } from "@/composables/liveReporter";
@@ -134,6 +135,11 @@ onBeforeUnmount(() => {
       <RouterLink v-else-if="me === null" to="/login" class="btn small">Accedi</RouterLink>
     </div>
   </header>
+
+  <div v-if="!onTable && me && openTable" class="outbox update">
+    <span>Sei a un tavolo online.</span>
+    <RouterLink :to="`/online/${openTable}`" class="btn small">Riconnettiti</RouterLink>
+  </div>
 
   <div v-if="!onTable && needRefresh" class="outbox update">
     <span>È pronta una nuova versione.</span>

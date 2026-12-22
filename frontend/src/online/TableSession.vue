@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { invalidateResults, keys } from "@/api/queries";
 import BottomSheet from "@/components/BottomSheet.vue";
+import { noteTable } from "@/composables/openTable";
 import { useWakeLock } from "@/composables/wakeLock";
 import { useTable } from "./connection";
 import EndVote from "./EndVote.vue";
@@ -26,6 +27,12 @@ const endersText = computed(() => {
   if (first === undefined) return "";
   if (enders.value.length > 1) return `${enders.value.length} vogliono chiudere`;
   return `${state.players[view.value!.seats[first]!]?.name} vuole chiudere`;
+});
+
+// The way back from the rest of the app, until the match is over or the seat is lost.
+watch([view, () => state.status], ([v, status]) => {
+  if (status === "closed") noteTable(props.id, false);
+  else if (v) noteTable(props.id, v.mySeat !== null && v.phase !== "ended");
 });
 
 const menu = ref(false);

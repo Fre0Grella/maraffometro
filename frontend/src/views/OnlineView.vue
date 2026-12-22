@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { ApiError } from "@/api/client";
 import { useJoinGroup, useOnlineTable } from "@/api/queries";
 import { useCurrentGroup } from "@/composables/group";
+import { noteTable } from "@/composables/openTable";
 import TableSession from "@/online/TableSession.vue";
 
 /** The page behind an online table's link: may you sit down, then the table itself. */
@@ -11,6 +12,7 @@ const { data: table, error, refetch } = useOnlineTable(() => props.id);
 const { view } = useCurrentGroup();
 const join = useJoinGroup();
 const gone = computed(() => error.value instanceof ApiError && error.value.code === "online_not_found");
+watch(gone, (now) => now && noteTable(props.id, false), { immediate: true });
 
 function doJoin() {
   join.mutate(table.value!.group.slug, {

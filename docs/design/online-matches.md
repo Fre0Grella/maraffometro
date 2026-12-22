@@ -117,6 +117,7 @@ slides, flies, or lands with a knock.
 | It's your turn and you're thinking | "sta pensando…" |
 | After 20 s | the others can knock to wake you; a push if your app is closed and notifications are on |
 | Phone locked, signal lost | "sta tornando…"; you come back to the same cards |
+| You leave the page or close the app | *Riconnettiti*, on every page of the app, takes you back; only on the phone you sat down with |
 | Someone taps *Devo andare*, or is gone 3 minutes and someone taps *Pausa* | the match is **paused**, cards as they were |
 | All four are back and tap *Riprendi* | it goes on |
 | Never resumed | deleted after 7 days: not recorded, no rating, finished sets included |
