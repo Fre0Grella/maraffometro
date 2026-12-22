@@ -22,6 +22,7 @@ export interface MatchRow {
   winner_team: Team | null;
   voided_at: string | null;
   voided_by: string | null;
+  online: 0 | 1;
 }
 
 interface SeatRow {
@@ -62,6 +63,7 @@ export async function insertMatch(
   recordedBy: string,
   groupId: string,
   alongside: D1PreparedStatement[] = [],
+  online = false,
 ): Promise<void> {
   const result = scoreMatch(match);
   const seats = match.seats.map((player, seat) => ({ seat, player }));
@@ -80,9 +82,9 @@ export async function insertMatch(
     ...alongside,
     db
       .prepare(
-        "INSERT INTO matches (id, group_id, played_at, recorded_by, sets_won_a, sets_won_b, winner_team) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO matches (id, group_id, played_at, recorded_by, sets_won_a, sets_won_b, winner_team, online) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
-      .bind(match.id, groupId, match.playedAt, recordedBy, result.setsWon[0], result.setsWon[1], result.winner),
+      .bind(match.id, groupId, match.playedAt, recordedBy, result.setsWon[0], result.setsWon[1], result.winner, online ? 1 : 0),
     addMembers(db, groupId, [...match.seats]),
     db
       .prepare(
@@ -176,6 +178,7 @@ function toSummary(
     recordedBy: toPlayerDTO(players.get(m.recorded_by)!),
     voided: m.voided_at !== null,
     groupId: m.group_id,
+    online: m.online === 1,
   };
 }
 

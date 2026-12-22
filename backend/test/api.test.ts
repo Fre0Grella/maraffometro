@@ -30,7 +30,9 @@ import {
   setWonBy,
   match,
 } from "./helpers";
+const db = () => env.db as D1Database;
 import { createTestD1, queryCount } from "./d1";
+import { insertMatch } from "../src/services/matches";
 
 beforeEach(resetEnv);
 
@@ -588,6 +590,56 @@ describe("the compagnie migration", () => {
     expect((await board(marco.cookie, poli))[0]).toMatchObject({ player: { id: "p1" }, rating: 1540 });
     expect((await detail(marco.cookie, "m1")).group.name).toBe("Poli");
     expect((await bell(marco.cookie)).items).toHaveLength(1);
+  });
+});
+
+describe("online matches", () => {
+  it("comes back online only when stored as one, never from a submission", async () => {
+    const owner = await login("Marco");
+    const [g1, g2, g3] = [await guest(owner.cookie, "Ale"), await guest(owner.cookie, "Bea"), await guest(owner.cookie, "Cico")];
+    const g = await compagnia("Poli", owner);
+    const online = match([owner.me.id, g1.id, g2.id, g3.id], [setWonBy(0, 41)], { groupId: g.id });
+    await insertMatch(env.db as D1Database, online, owner.me.id, g.id, [], true);
+    const sent = match([owner.me.id, g1.id, g2.id, g3.id], [setWonBy(1, 31)], { groupId: g.id });
+    expect((await call("POST", "/matches", owner.cookie, { ...sent, online: true })).status).toBe(201);
+
+    const list = await json<MatchSummaryDTO[]>(call("GET", `/matches?group=${g.id}`, owner.cookie));
+    expect(list.find((m) => m.id === online.id)!.online).toBe(true);
+    expect(list.find((m) => m.id === sent.id)!.online).toBe(false);
+    expect((await detail(owner.cookie, online.id)).online).toBe(true);
+    expect((await detail(owner.cookie, sent.id)).online).toBe(false);
+  });
+});
+
+describe("migration 0006", () => {
+  it("keeps every match, set and hand, and marks them all offline", async () => {
+    const tables = ["matches", "match_players", "match_sets", "hands"];
+    let before: Record<string, unknown[]> = {};
+    env.db = createTestD1({
+      before: "0006",
+      run(db) {
+        db.exec(`
+          INSERT INTO players (id, google_sub, email, name) VALUES ('p1', 'dev-marco', 'marco@demo.local', 'Marco');
+          INSERT INTO players (id, name) VALUES ('g1', 'Ale'), ('g2', 'Bea'), ('g3', 'Cico');
+          INSERT INTO groups (id, slug, name, created_by) VALUES ('poli', 'poli-abcd', 'Poli', 'p1');
+          INSERT INTO matches (id, group_id, played_at, recorded_by, sets_won_a, sets_won_b, winner_team)
+            VALUES ('m1', 'poli', '2026-11-10T12:00:00.000Z', 'p1', 1, 0, 0);
+          INSERT INTO match_players (match_id, seat, team, player_id)
+            VALUES ('m1', 0, 0, 'p1'), ('m1', 1, 1, 'g1'), ('m1', 2, 0, 'g2'), ('m1', 3, 1, 'g3');
+          INSERT INTO match_sets (match_id, set_index, target, score_a, score_b, winner_team) VALUES ('m1', 0, 41, 44, 20, 0);
+          INSERT INTO hands (match_id, set_index, hand_index, mano_seat, points_a, points_b, maraffa)
+            VALUES ('m1', 0, 0, 0, 3, 0, 1), ('m1', 0, 1, 1, 2, 1, 0);
+        `);
+        before = Object.fromEntries(tables.map((t) => [t, db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()]));
+      },
+    });
+    const all = async (sql: string) => (await db().prepare(sql).all<Record<string, unknown>>()).results;
+    for (const t of tables) {
+      const rows = (await all(`SELECT * FROM ${t} ORDER BY rowid`)).map(({ online: _, ...row }) => row);
+      expect(rows).toEqual(before[t]);
+    }
+    expect(await all("SELECT DISTINCT online FROM matches")).toEqual([{ online: 0 }]);
+    expect((await detail(await login("Marco").then((s) => s.cookie), "m1")).hands[0]).toHaveLength(2);
   });
 });
 

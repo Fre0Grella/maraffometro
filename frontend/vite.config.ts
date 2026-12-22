@@ -12,7 +12,7 @@ const backend = process.env.BACKEND_ORIGIN ?? "http://127.0.0.1:8787";
  * exists only here; the deployed Worker answers it with a 404.
  */
 const proxy = {
-  "/api": { target: backend, changeOrigin: true },
+  "/api": { target: backend, changeOrigin: true, ws: true },
   "/auth/google": { target: backend, changeOrigin: true },
   "/auth/dev": { target: backend, changeOrigin: true },
 };

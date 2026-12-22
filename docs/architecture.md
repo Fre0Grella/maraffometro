@@ -66,12 +66,15 @@ C4Container
   Container(spa, "Web app", "Vue 3, Pinia, TanStack Query, PWA", "Scorekeeper, outbox, views")
   Container(proxy, "Pages Functions", "functions/", "Proxy /api and /auth to the Worker")
   Container(api, "API Worker", "Hono", "Auth, REST /api/v1, rating engine")
+  Container(table, "Online table", "Durable Object, one per table", "Deals, applies the rules, shows each phone its own cards")
   ContainerDb(db, "D1", "SQLite", "Players, compagnie, matches, hands, ratings, votes, notifications")
   Container(shared, "shared", "TypeScript package", "Game rules, DTOs")
   Rel(player, spa, "Uses")
   Rel(spa, proxy, "fetch", "same origin")
   Rel(proxy, api, "Service binding")
   Rel(api, db, "SQL")
+  Rel(api, table, "WebSocket, after checking session and membership")
+  Rel(table, db, "Records the finished match")
   Rel(spa, shared, "imports")
   Rel(api, shared, "imports")
 ```
@@ -79,13 +82,15 @@ C4Container
 | Block | Contents |
 | --- | --- |
 | `frontend/` | Views, the live scorekeeper store (`stores/live.ts`) and its reporter, the outbox (`stores/outbox.ts`), API client and queries, push handlers (`public/push-sw.js`). |
+| `frontend/src/online/` | The online table's screen and its WebSocket (`connection.ts`). |
 | `frontend/functions/` | The same-origin proxy. |
 | `backend/src/routes/` | `auth.ts` (Google OAuth, JWT cookie), `api.ts` (REST), error codes. |
 | `backend/src/services/` | Players and guests, compagnie and removal votes, matches, ratings, stats, deletion votes, notifications, matches in progress, searches for players, push subscriptions, why a match moved the points (`pointsSummary.ts`) and the Vecchio who retells it (`explain.ts`). |
+| `backend/src/online/` | The online table (`table.ts`, a Durable Object), its messages, recording its match. |
 | `backend/src/push/` | Web Push protocol (encryption, VAPID) on WebCrypto. |
 | `backend/src/rating/` | The Bradley–Terry engine and its weights ([ranking.md](ranking.md)). |
 | `backend/migrations/` | D1 schema, applied in order by CI. |
-| `shared/` | `rules.ts` (hand and set scoring, who wins), `groups.ts` (which compagnia a new match goes in), `lfg.ts` (search limits and phrases), `dto.ts`. |
+| `shared/` | `rules.ts` (hand and set scoring, who wins), `cards.ts` and `table.ts` (the card game played online), `groups.ts` (which compagnia a new match goes in), `lfg.ts` (search limits and phrases), `dto.ts`. |
 
 Design docs:
 
@@ -96,6 +101,7 @@ Design docs:
 | Leaderboard: hiding provisional players | [design/leaderboard-filter.md](design/leaderboard-filter.md) | implemented |
 | Ongoing matches | [design/live-matches.md](design/live-matches.md) | implemented |
 | Cerca giocatori (push) | [design/lfg.md](design/lfg.md) | implemented |
+| Partite online | [design/online-matches.md](design/online-matches.md) | step 1 of 2 built |
 
 ## 6. Runtime
 
@@ -156,6 +162,24 @@ A match in progress is reported by the scorekeeper's phone (`PUT
 /live/:id`, debounced, best-effort) and shown on the home page, polled
 every 30 s ([design](design/live-matches.md)).
 
+### An online match
+
+```mermaid
+sequenceDiagram
+  participant P as Four phones
+  participant W as Worker
+  participant T as Table (Durable Object)
+  participant D as D1
+  P->>W: POST /online, then the WebSocket /online/:id/socket
+  W->>T: the socket, with the player's id
+  loop every move
+    P->>T: action (cut, trump, play…)
+    T->>T: apply shared/table, store the state
+    T-->>P: each phone its own view
+  end
+  T->>D: match, ratings (retried until written)
+```
+
 ## 7. Deployment
 
 ```mermaid
@@ -168,7 +192,8 @@ flowchart LR
 
 The Worker has no public URL (`workers_dev: false`); it is reached only
 through the Pages service binding, and through its own `SELF` binding for
-batches of pushes. CI records a D1 restore point (Time Travel bookmark)
+batches of pushes. Online tables are a Durable Object class of the same
+Worker, created by the `migrations` in `wrangler.jsonc`. CI records a D1 restore point (Time Travel bookmark)
 before applying migrations. Secrets (`JWT_SECRET`, Google client,
 `ADMIN_EMAILS`, the VAPID key pair) live in GitHub and are pushed to the
 Worker by CI.
@@ -187,8 +212,8 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
   Searches for players are the exception to open reads: they say where
   people are, so only the compagnia's members see them.
 - **Notifications.** Two channels: the bell (rows in D1, polled, for votes
-  and renames) and Web Push (for searches for players only, opt-in per
-  device and per compagnia). A push is a courtesy, never the record: the
+  and renames) and Web Push (for searches for players, opt-in per device
+  and per compagnia, and for your turn at an online table). A push is a courtesy, never the record: the
   page it opens always shows the current state.
 - **Errors.** The API answers with stable error codes; the app maps them to
   Italian messages.
@@ -222,6 +247,8 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
 | 2026-12-17 | Ratings: half-life 90 days (was 180), match bonus 1 set (was 0.5), prior τ 0.40 (was 0.35) | The group plays daily; a won 2–1 barely moved anyone; a slightly wider board without overturning the ranking they like. Simulated on the real data: ratings move by 8 points at most | 60 days (follows form too closely); τ 0.5–0.7 (newcomers swing far more) |
 | 2026-12-17 | A match's "before" ratings are refitted without it, not read from the stored table | Same numbers normally; after a formula change the shift isn't charged to the first match recorded | A one-off recompute at deploy (needs an admin endpoint, and one forgotten call breaks it) |
 | 2026-12-17 | A set's target can change mid-set, unless a team already passed the new one before the last hand | Players agree to lengthen or shorten at the table; the rule keeps the match valid for the server | Fixed target; allowing any target (the set would have ended earlier and `matchProblem` refuses it) |
+| 2026-12-22 | Online matches on one Durable Object per table, with hibernating WebSockets ([design](design/online-matches.md)) | Real time, free, the same provider; the server deals, so no phone holds the others' cards | Peer to peer (one phone deals and hosts; a relay is still needed on some networks); polling (too slow for a card game); a hosted realtime service (another account) |
+| 2026-12-22 | Online matches count in the ranking, badged in the history | Friends don't cheat; one ranking | Not rated; a separate leaderboard |
 
 ## 10. Risks and technical debt
 
@@ -247,6 +274,14 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
 | **Claim code** | A one-time code that lets a signed-in player take over a guest's history. |
 | **Outbox** | Finished matches stored on the phone until the server has them. |
 | **Ricerca (search for players)** | *Cerca chi manca*: a call to the compagnia for the empty seats at a table. |
+| **Partita online** | A match played in the app, each player on their own phone, instead of scored at a real table. Counts like any other; badged in the history. |
+| **Chiamata (call)** | What the player leading a trick may say about the suit of the card they play. It must be true. |
+| **Volo** | The call for "I have no more cards of this suit". |
+| **Busso** | The call that usually means "I have a good card of this suit"; no strict rule. Not to be confused with *bussare al mazzo*. |
+| **Fuori tutto** | Said with the trump call: "I have none of the ace, 2 and 3 of trumps". |
+| **Bussare al mazzo** | Knocking on the deck instead of cutting it: the dealer then deals in any order and batch size. The lead doesn't change. |
+| **Striscio** | The call for "I have exactly one more card of this suit". |
+| **In pausa (paused)** | An online match someone had to leave: cards kept, resumed when all four are back. Never resumed, it isn't recorded. |
 | **In corso** | A match being scored right now, as its scorekeeper's phone last reported it. |
 | **VAPID** | The key pair that signs the server's pushes, so push services know who is sending. |
 | **Refit** | Recomputing all ratings from the history. |

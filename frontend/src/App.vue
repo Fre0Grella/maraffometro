@@ -6,7 +6,8 @@ import { useRegisterSW } from "virtual:pwa-register/vue";
 import type { PickablePlayerDTO } from "@maraffometro/shared";
 import { api } from "@/api/client";
 import { invalidateResults, keys, useMe } from "@/api/queries";
-import { takePendingGroup, useCurrentGroup } from "@/composables/group";
+import { takePendingPath, useCurrentGroup } from "@/composables/group";
+import { openTable } from "@/composables/openTable";
 import { online } from "@/composables/pwa";
 import { refreshPush } from "@/composables/push";
 import { reportLiveMatch } from "@/composables/liveReporter";
@@ -24,9 +25,9 @@ const live = useLiveMatch();
 const outbox = useOutbox();
 const qc = useQueryClient();
 
-const onTable = computed(() => route.name === "live");
+const onTable = computed(() => route.name === "live" || route.name === "online");
 /** Not where it would lead nowhere new: the table, starting a match, signing in. */
-const showPlay = computed(() => !["live", "new", "login"].includes(route.name as string));
+const showPlay = computed(() => !["live", "online", "new", "login"].includes(route.name as string));
 const waiting = computed(() => outbox.pending.filter((p) => !p.error).length);
 const refused = computed(() => outbox.pending.filter((p) => p.error).length);
 
@@ -59,13 +60,13 @@ watch(
   { immediate: true },
 );
 
-// Opened a compagnia link while signed out, then signed in: back to it.
+// Opened a shared link while signed out, then signed in: back to it.
 watch(
   me,
   (player) => {
     if (!player) return;
-    const slug = takePendingGroup();
-    if (slug) router.replace(`/c/${slug}`);
+    const path = takePendingPath();
+    if (path) router.replace(path);
   },
   { immediate: true },
 );
@@ -134,6 +135,11 @@ onBeforeUnmount(() => {
       <RouterLink v-else-if="me === null" to="/login" class="btn small">Accedi</RouterLink>
     </div>
   </header>
+
+  <RouterLink v-if="!onTable && me && openTable" :to="`/online/${openTable}`" class="rejoin">
+    <span>Sei a un tavolo online</span>
+    <strong>Riconnettiti <span aria-hidden="true">→</span></strong>
+  </RouterLink>
 
   <div v-if="!onTable && needRefresh" class="outbox update">
     <span>È pronta una nuova versione.</span>
@@ -220,6 +226,26 @@ onBeforeUnmount(() => {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+.rejoin {
+  display: grid;
+  gap: 12px;
+  max-width: 608px;
+  margin: 8px auto 4px;
+  padding: 18px 16px 16px;
+  border-radius: var(--radius);
+  background: var(--felt);
+  color: #f4ecdd;
+  text-align: center;
+  text-decoration: none;
+  font-weight: 600;
+}
+.rejoin strong {
+  padding: 14px;
+  border-radius: 999px;
+  background: #e2b04a;
+  color: #2a1f17;
+  font-size: 1.25rem;
+}
 .outbox.update {
   background: var(--team-b-soft);
 }
@@ -239,6 +265,9 @@ onBeforeUnmount(() => {
 @media (max-width: 640px) {
   .outbox {
     margin: 4px 16px 0;
+  }
+  .rejoin {
+    margin: 8px 16px 4px;
   }
 }
 .play {

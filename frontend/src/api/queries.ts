@@ -12,6 +12,7 @@ import type {
   MatchSummaryDTO,
   MeDTO,
   NotificationsDTO,
+  OnlineTableDTO,
   PickablePlayerDTO,
   PlayerDTO,
   PlayerStatsDTO,
@@ -34,6 +35,7 @@ export const keys = {
   live: (group: string) => ["live", group] as const,
   searches: (group: string) => ["lfg", "group", group] as const,
   search: (id: string) => ["lfg", id] as const,
+  online: (id: string) => ["online", id] as const,
 };
 
 /** The signed-in player, or null when nobody is. */
@@ -365,5 +367,21 @@ export function useGroupCalls() {
     mutationFn: ({ slug, on }: { slug: string; on: boolean }) =>
       api<{ on: boolean }>(`/groups/${slug}/lfg-push`, { method: "PUT", body: { on } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.me }),
+  });
+}
+
+// ── Online tables ──────────────────────────────────────────────────────────
+
+/** What a table's link shows before its socket opens. */
+export function useOnlineTable(id: MaybeRefOrGetter<string>) {
+  return useQuery({
+    queryKey: computed(() => keys.online(toValue(id))),
+    queryFn: () => api<OnlineTableDTO>(`/online/${toValue(id)}`),
+  });
+}
+
+export function useOpenTable() {
+  return useMutation({
+    mutationFn: (groupId: string) => api<{ id: string }>("/online", { method: "POST", body: { groupId } }),
   });
 }

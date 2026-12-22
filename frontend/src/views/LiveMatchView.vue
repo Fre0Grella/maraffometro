@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 import {
@@ -14,6 +14,7 @@ import {
   type Team,
 } from "@maraffometro/shared";
 import { invalidateResults } from "@/api/queries";
+import { useWakeLock } from "@/composables/wakeLock";
 import { useLiveMatch } from "@/stores/live";
 import { useOutbox } from "@/stores/outbox";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
@@ -115,26 +116,9 @@ const history = computed(() =>
 const result = computed(() => live.matchResult);
 
 // ── Keep the screen on while scoring ─────────────────────────────────────
-let wakeLock: { release(): Promise<void> } | null = null;
-async function holdScreen() {
-  try {
-    wakeLock = await (navigator as unknown as { wakeLock?: { request(t: "screen"): Promise<{ release(): Promise<void> }> } })
-      .wakeLock?.request("screen") ?? null;
-  } catch {
-    wakeLock = null;
-  }
-}
-function onVisible() {
-  if (document.visibilityState === "visible") holdScreen();
-}
+useWakeLock();
 onMounted(() => {
   if (!live.active) router.replace("/new");
-  holdScreen();
-  document.addEventListener("visibilitychange", onVisible);
-});
-onBeforeUnmount(() => {
-  wakeLock?.release().catch(() => {});
-  document.removeEventListener("visibilitychange", onVisible);
 });
 </script>
 

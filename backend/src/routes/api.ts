@@ -10,6 +10,7 @@ import { invalid } from "./validation";
 import groups from "./groups";
 import lfg from "./lfg";
 import live from "./live";
+import online from "./online";
 import push from "./push";
 import {
   CLAIM_CODE_DAYS,
@@ -365,6 +366,7 @@ api.route("/groups", groups);
 
 api.route("/live", live);
 api.route("/lfg", lfg);
+api.route("/online", online);
 api.route("/push", push);
 
 // ── Notifications ──────────────────────────────────────────────────────────

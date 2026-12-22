@@ -345,7 +345,7 @@ describe("migration 0005", () => {
     const all = async (sql: string) => (await db().prepare(sql).all<Record<string, unknown>>()).results;
     const after: Record<string, unknown> = {};
     for (const name of Object.keys(before)) {
-      after[name] = (await all(`SELECT * FROM "${name}" ORDER BY rowid`)).map(({ lfg_push: _, ...row }) => row);
+      after[name] = (await all(`SELECT * FROM "${name}" ORDER BY rowid`)).map(({ lfg_push: _, online: __, ...row }) => row);
     }
     expect(after).toEqual(before);
     expect((before.players as unknown[]).length).toBe(4);
