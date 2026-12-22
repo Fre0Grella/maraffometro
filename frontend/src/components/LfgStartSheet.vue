@@ -1,24 +1,30 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { LFG_DEFAULT_MINUTES, LFG_MINUTES, LFG_PLACE_MAX, TABLE_SEATS, missingText } from "@maraffometro/shared";
+import { LFG_DEFAULT_MINUTES, LFG_MINUTES, LFG_PLACE_MAX, TABLE_SEATS, missingText, type PlayerDTO } from "@maraffometro/shared";
 import { useStartSearch } from "@/api/queries";
 import BottomSheet from "./BottomSheet.vue";
+import ToggleSwitch from "./ToggleSwitch.vue";
 
 /** Starting a search from New Match: where, for how long, then the call goes out. */
-const props = defineProps<{ open: boolean; groupId: string; groupName: string; present: string[] }>();
+const props = defineProps<{ open: boolean; groupId: string; groupName: string; present: PlayerDTO[] }>();
 const emit = defineEmits<{ close: [] }>();
 
 const router = useRouter();
 const start = useStartSearch();
 const place = ref("");
+/** A guest has no account to play from. */
+const hasGuest = computed(() => props.present.some((p) => p.isGuest));
+const wantsOnline = ref(false);
+const online = computed(() => wantsOnline.value && !hasGuest.value);
 const minutes = ref<number>(LFG_DEFAULT_MINUTES);
 
 async function send() {
   const search = await start.mutateAsync({
     groupId: props.groupId,
-    present: props.present,
+    present: props.present.map((p) => p.id),
     place: place.value.trim() || undefined,
+    online: online.value,
     minutes: minutes.value,
   });
   emit("close");
@@ -33,7 +39,13 @@ async function send() {
         <strong>{{ missingText(TABLE_SEATS - present.length) }}</strong>
         <span class="muted"> · {{ groupName }}</span>
       </p>
-      <label class="field">
+      <ToggleSwitch :on="online" :disabled="hasGuest" @toggle="wantsOnline = !wantsOnline">
+        <strong>Online</strong>
+        <small class="muted">
+          {{ hasGuest ? "Con un ospite al tavolo non si può: gli serve il suo accesso." : "Ognuno dal suo telefono: in quattro, il tavolo si apre da solo." }}
+        </small>
+      </ToggleSwitch>
+      <label v-if="!online" class="field">
         Dove siete? <small class="muted">(facoltativo)</small>
         <input v-model="place" :maxlength="LFG_PLACE_MAX" placeholder="al bar, in Poli…" />
       </label>

@@ -4,7 +4,7 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import type { OnlineTableDTO } from "@maraffometro/shared";
 import type { AppEnv } from "../env";
-import { PLAYER_HEADER } from "../online/table";
+import { PLAYER_HEADER, tableOf } from "../online/table";
 import { getGroup, membership, membershipProblem, toGroupRef } from "../services/groups";
 import { requireAuth, resolveFrontendUrl } from "./auth";
 import { fail } from "./errors";
@@ -13,12 +13,10 @@ import { invalid } from "./validation";
 const online = new Hono<AppEnv>();
 online.use("*", requireAuth);
 
-const tableOf = (c: Context<AppEnv>, id: string) => c.env.TABLES.get(c.env.TABLES.idFromName(id));
-
 /** The table in the path and its compagnia; null for an id we never gave out. */
 async function findTable(c: Context<AppEnv>, id: string) {
   if (!z.uuid().safeParse(id).success) return null;
-  const about = await tableOf(c, id).about();
+  const about = await tableOf(c.env, id).about();
   const group = about && (await getGroup(c.env.db, about.groupId));
   return group ? { ...about, group } : null;
 }
@@ -30,7 +28,7 @@ online.post("/", zValidator("json", z.object({ groupId: z.string() }), invalid),
   const problem = membershipProblem(await membership(c.env.db, groupId, me));
   if (problem) return fail(c, problem);
   const id = crypto.randomUUID();
-  await tableOf(c, id).open(id, groupId, me);
+  await tableOf(c.env, id).open(id, groupId, me);
   return c.json({ id }, 201);
 });
 
@@ -54,7 +52,7 @@ online.get("/:id/socket", async (c) => {
   if (problem) return fail(c, problem);
   const headers = new Headers(c.req.raw.headers);
   headers.set(PLAYER_HEADER, c.var.playerId!);
-  return tableOf(c, id).fetch(new Request(c.req.raw, { headers }));
+  return tableOf(c.env, id).fetch(new Request(c.req.raw, { headers }));
 });
 
 export default online;

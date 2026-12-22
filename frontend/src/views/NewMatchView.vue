@@ -63,7 +63,8 @@ function pickGroup(g: MatchGroup) {
 }
 
 const ready = computed(() => seats.value.every((s) => s !== null));
-const seatedIds = computed(() => seats.value.filter((s): s is PlayerDTO => s !== null).map((s) => s.id));
+const seated = computed(() => seats.value.filter((s): s is PlayerDTO => s !== null));
+const seatedIds = computed(() => seated.value.map((s) => s.id));
 const meSeated = computed(() => !!me.value && seatedIds.value.includes(me.value.id));
 
 function pick(p: PlayerDTO) {
@@ -166,7 +167,7 @@ function start() {
       <template v-if="canSearch">
         <button class="btn block ghost search" :disabled="!online" @click="searching = true">Cerca chi manca</button>
         <p class="muted hint">
-          {{ online ? "Avvisa la compagnia che mancano giocatori." : "Serve la connessione per cercare giocatori." }}
+          {{ online ? "Avvisa la compagnia che mancano giocatori, al tavolo o online." : "Serve la connessione per cercare giocatori." }}
         </p>
       </template>
       <template v-if="pickerGroup">
@@ -205,7 +206,7 @@ function start() {
       :open="searching"
       :group-id="pickerGroup"
       :group-name="groupLabel"
-      :present="seatedIds"
+      :present="seated"
       @close="searching = false"
     />
 

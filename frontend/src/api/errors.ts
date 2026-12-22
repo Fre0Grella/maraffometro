@@ -40,6 +40,7 @@ const MESSAGES: Record<string, string> = {
   lfg_own_search: "Non puoi rispondere alla tua ricerca",
   lfg_table_full: "Il tavolo è già al completo",
   lfg_not_available: "Puoi prendere solo chi ha detto che viene",
+  lfg_online_guest: "Un ospite non può giocare online: gli serve il suo accesso",
   lfg_needs_a_seat: "Siediti al tavolo e lascia almeno un posto libero",
   online_not_found: "Tavolo non trovato",
   push_unavailable: "Le notifiche non sono disponibili",

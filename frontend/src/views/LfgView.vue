@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { LFG_PLACE_MAX, TABLE_SEATS, answerText, missingText, playersText } from "@maraffometro/shared";
 import { useMe, useSearch, useSetPlace, useStopSearch, useTake } from "@/api/queries";
 import { ago, within } from "@/composables/time";
@@ -24,11 +25,26 @@ const myReply = computed(() => search.value?.replies.find((r) => r.player.id ===
 const emptySeats = computed(() => Math.max(0, TABLE_SEATS - (search.value?.seats.length ?? 0)));
 const actionError = computed(() => take.error.value ?? stop.error.value ?? setPlace.error.value);
 
+/** The table an online search opened, for those who have a seat at it. */
+const atOnlineTable = computed(() => {
+  const s = search.value;
+  return !!s?.online && s.status === "full" && s.seats.some((x) => x.player.id === me.value?.id);
+});
+const router = useRouter();
+// It filled up under our eyes: straight to the table.
+watch(
+  () => search.value?.status,
+  (now, before) => {
+    if (before === "open" && now === "full" && atOnlineTable.value) router.replace(`/online/${props.id}`);
+  },
+);
+
 /** Once it's over: what happened, to whoever is looking. */
 const outcome = computed(() => {
   const s = search.value;
   if (!s || s.status === "open") return null;
   if (s.status === "full") {
+    if (atOnlineTable.value) return { kind: "full", text: "Siete in quattro: il tavolo online è aperto!" };
     if (mine.value) return { kind: "full", text: "Tavolo al completo: si gioca!" };
     if (myReply.value?.taken) {
       return { kind: "full", text: `Sei dentro! ${s.searcher.name} ti aspetta${s.place ? ` ${s.place}` : ""}.` };
@@ -71,7 +87,7 @@ async function savePlace() {
             {{ open ? playersText(search.missing) : "giocatori" }}
           </h1>
           <p class="muted">
-            <template v-if="search.place">{{ search.place }} · </template>{{ search.group.name }} ·
+            <template v-if="search.online">Online · </template><template v-else-if="search.place">{{ search.place }} · </template>{{ search.group.name }} ·
             {{ ago(search.createdAt) }}
           </p>
         </div>
@@ -106,7 +122,8 @@ async function savePlace() {
         </p>
       </section>
 
-      <RouterLink v-if="mine && search.status === 'full'" :to="`/new?lfg=${search.id}`" class="btn block go">
+      <RouterLink v-if="atOnlineTable" :to="`/online/${search.id}`" class="btn block go">Vai al tavolo</RouterLink>
+      <RouterLink v-else-if="mine && search.status === 'full'" :to="`/new?lfg=${search.id}`" class="btn block go">
         Inizia la partita
       </RouterLink>
 
@@ -119,7 +136,7 @@ async function savePlace() {
           <button class="btn small" :disabled="setPlace.isPending.value">Salva</button>
         </form>
         <div class="tools">
-          <button v-if="!editingPlace" class="btn small ghost" @click="editingPlace = true">
+          <button v-if="!editingPlace && !search.online" class="btn small ghost" @click="editingPlace = true">
             {{ search.place ? "Cambia il posto" : "Aggiungi dove siete" }}
           </button>
           <button class="btn small danger" :disabled="stop.isPending.value" @click="stop.mutate(search.id)">

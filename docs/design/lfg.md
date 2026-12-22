@@ -108,6 +108,7 @@ It opens a sheet:
   Cerca chi manca                     Compagnia Poli
   Ne mancano 2
 
+  Online                              ( o)
   Dove siete? (facoltativo)
   [ al bar                          ]
 
@@ -125,6 +126,10 @@ not deleted, not already seated, not the searcher, not in a match in
 progress right now (see [live-matches.md](live-matches.md)), with calls
 from that compagnia on, and at least one subscription. Those in a match
 see the search on the home page when they finish, and can still answer.
+
+**Online** looks for players for an [online match](online-matches.md): it
+replaces *Dove siete?*, and is off limits with a guest at the table, who has
+no account to play from.
 
 One open search per player: starting another stops the previous one. A
 search nobody closes **expires after 30 minutes**, or after the time the
@@ -167,6 +172,11 @@ sorted *Ci sono*, then *Arrivo tra* by minutes, then comments only, then
   automatically, and shows **Inizia la partita**: New Match with the four
   seated (those present in their seats, the ones taken in the empty ones)
   and the compagnia chip set.
+- For an online search the last player taken **opens the online table**, with
+  the four already seated: whoever is on this page goes there by itself, and
+  finds *Vai al tavolo* later. The table has the search's id, so it can't
+  open twice; if it doesn't open, the last player isn't taken and the
+  searcher can try again.
 - **Ferma la ricerca**, and editing *Dove siete?*, while it's open.
 
 Everyone's answers are visible to every member: knowing Luca is coming in
@@ -179,6 +189,7 @@ Everyone's answers are visible to every member: knowing Luca is coming in
 | Search starts | everyone called | *Marco cerca 2 giocatori* · *al bar · Poli. Ci sei?* |
 | Someone answers or changes their answer | the searcher | *Luca: arrivo tra 15 min* (one notification per search, replaced by the next) |
 | Someone is taken | them | *Sei dentro! Marco ti aspetta al bar* |
+| An online table is ready | the other three at it | *Il tavolo è pronto!*, opening the table (the last one taken gets this instead of *Sei dentro!*) |
 | Table full, or search stopped | those who said *Ci sono* / *Arrivo* and weren't taken | *Tavolo al completo* / *Marco ha smesso di cercare* |
 
 Each notification carries a tag per search, so a later one replaces the
@@ -200,7 +211,8 @@ they open the app.
 
 ## Data
 
-Migration `backend/migrations/0005_live_lfg_push.sql` (with the matches in progress):
+Migrations `0005_live_lfg_push.sql` (with the matches in progress) and
+`0007_online_searches.sql` (`lfg_searches.online`, 0 by default):
 
 - `push_subscriptions (endpoint PK, player_id → players ON DELETE CASCADE,
   p256dh, auth, created_at)`
@@ -222,14 +234,14 @@ Searches older than 30 days are deleted lazily when a new one starts.
 | `GET /push/key` | the VAPID public key |
 | `PUT /push/subscription`, `DELETE /push/subscription` | this device's subscription, by endpoint |
 | `PUT /groups/:slug/lfg-push` | `{ on }`: calls from this compagnia, for the caller |
-| `POST /lfg` | `{ groupId, present: id[], place?, minutes? }` (15–60, default 30); the caller among `present`, 1–3 present, all seatable in that compagnia; answers `LfgDTO` |
+| `POST /lfg` | `{ groupId, present: id[], place?, online?, minutes? }` (15–60, default 30); the caller among `present`, 1–3 present, all seatable in that compagnia; answers `LfgDTO` |
 | `GET /lfg/:id` | `LfgDTO`; members only |
 | `GET /lfg?group=` | the compagnia's open searches; empty for non-members |
 | `PUT /lfg/:id/reply` | `{ answer?, etaMinutes?, comment? }`; while open, not the searcher |
 | `POST /lfg/:id/take`, `POST /lfg/:id/untake` | `{ playerId }`; the searcher, while open |
 | `POST /lfg/:id/stop`, `PATCH /lfg/:id` | the searcher: stop; edit `place` |
 
-`LfgDTO { id, group, searcher, place, status: open|full|stopped|expired,
+`LfgDTO { id, group, searcher, place, online, status: open|full|stopped|expired,
 missing, seats: { player, taken }[], replies: { player, answer,
 etaMinutes, comment, updatedAt, taken }[], called: number, createdAt,
 expiresAt, mine }`. `MyGroupDTO.lfgPush` carries the per-compagnia switch.
@@ -237,7 +249,7 @@ expiresAt, mine }`. `MyGroupDTO.lfgPush` carries the per-compagnia switch.
 New errors: `lfg_not_found`, `lfg_closed`, `lfg_not_searcher`,
 `lfg_own_search`, `lfg_table_full`, `lfg_not_available` (taking someone who
 didn't say they're coming), `lfg_needs_a_seat` (the caller not among
-`present`), `push_unavailable` (no VAPID keys configured).
+`present`), `lfg_online_guest`, `push_unavailable` (no VAPID keys configured).
 
 A taken player who changes their answer to *Non posso*, or to a comment
 alone, gives their seat back. Starting a search while another is open stops

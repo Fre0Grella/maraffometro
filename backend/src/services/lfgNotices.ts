@@ -21,7 +21,7 @@ const topic = (s: LfgDTO, kind: string) => `${kind}${s.id.replace(/-/g, "")}`.sl
 /** The call, to everyone in `to`. Kept by the push service until the search expires. */
 export function callPlayers(env: Bindings, s: LfgDTO, to: string[], now = Date.now()): Promise<void> {
   const message: PushMessage = {
-    title: `${s.searcher.name} cerca ${playersText(s.missing)}`,
+    title: `${s.searcher.name} cerca ${playersText(s.missing)}${s.online ? " online" : ""}`,
     body: `${s.place ? `${s.place} · ` : ""}${s.group.name}. Ci sei?`,
     tag: tag(s),
     url: page(s),
@@ -44,11 +44,25 @@ export function tellSearcher(env: Bindings, s: LfgDTO, name: string, r: LfgReply
 export function tellTaken(env: Bindings, s: LfgDTO, playerId: string): Promise<void> {
   const message: PushMessage = {
     title: "Sei dentro!",
-    body: `${s.searcher.name} ti aspetta${s.place ? ` ${s.place}` : ""}`,
+    body: s.online
+      ? `Si gioca online con ${s.searcher.name}: ti avviso quando il tavolo è pronto.`
+      : `${s.searcher.name} ti aspetta${s.place ? ` ${s.place}` : ""}`,
     tag: tag(s),
     url: page(s),
   };
   return pushToPlayers(env, [playerId], message, { ttl: HALF_HOUR, urgency: "high" });
+}
+
+/** An online search is full and its table is open: everyone seated but the searcher, who opened it, goes there. */
+export function tellTableReady(env: Bindings, s: LfgDTO): Promise<void> {
+  const message: PushMessage = {
+    title: "Il tavolo è pronto!",
+    body: `Siete in quattro: ${s.searcher.name} ti aspetta al tavolo online, hai già il posto.`,
+    tag: tag(s),
+    url: `/online/${s.id}`,
+  };
+  const to = s.seats.map((x) => x.player.id).filter((id) => id !== s.searcher.id);
+  return pushToPlayers(env, to, message, { ttl: HALF_HOUR, urgency: "high" });
 }
 
 /** The table filled up or the search stopped: those still waiting to come are told. */

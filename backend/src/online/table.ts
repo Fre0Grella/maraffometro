@@ -61,9 +61,10 @@ export class OnlineTable extends DurableObject<Bindings> {
 
   // ── Called by the routes ─────────────────────────────────────────────────
 
-  async open(id: string, groupId: string, openerId: string): Promise<void> {
+  /** Safe to repeat: a table opens once. */
+  async open(id: string, groupId: string, openerId: string, others: string[] = []): Promise<void> {
     if (this.saved) return;
-    this.saved = { state: newTable(id, groupId, openerId), recorded: false, touchedAt: 0 };
+    this.saved = { state: newTable(id, groupId, openerId, others), recorded: false, touchedAt: 0 };
     this.save();
     await this.ctx.storage.setAlarm(Date.now() + FORGET_MS);
   }
@@ -285,6 +286,8 @@ export class OnlineTable extends DurableObject<Bindings> {
     this.ctx.waitUntil(work.catch((e) => console.error("[online]", e)));
   }
 }
+
+export const tableOf = (env: Bindings, id: string) => env.TABLES.get(env.TABLES.idFromName(id));
 
 /** Set by the route from the session, never by the phone. */
 export const PLAYER_HEADER = "x-player-id";

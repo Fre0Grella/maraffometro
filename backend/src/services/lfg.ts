@@ -23,6 +23,7 @@ export interface SearchRow {
   group_id: string;
   searcher_id: string;
   place: string | null;
+  online: number;
   status: "open" | "full" | "stopped";
   called: number;
   created_at: string;
@@ -94,7 +95,7 @@ async function openSearchesBy(db: D1Database, searcherId: string, now: number): 
  */
 export async function startSearch(
   db: D1Database,
-  input: { groupId: string; searcherId: string; present: string[]; place: string | null; minutes: number },
+  input: { groupId: string; searcherId: string; present: string[]; place: string | null; online: boolean; minutes: number },
   now = Date.now(),
 ): Promise<{ search: SearchRow; stopped: SearchRow[] }> {
   const stopped = await openSearchesBy(db, input.searcherId, now);
@@ -103,7 +104,8 @@ export async function startSearch(
     id: crypto.randomUUID(),
     group_id: input.groupId,
     searcher_id: input.searcherId,
-    place: input.place,
+    place: input.online ? null : input.place,
+    online: input.online ? 1 : 0,
     status: "open",
     called: 0,
     created_at: at,
@@ -117,10 +119,10 @@ export async function startSearch(
     db.prepare("DELETE FROM lfg_searches WHERE created_at < ?").bind(new Date(now - FORGET_MS).toISOString()),
     db
       .prepare(
-        `INSERT INTO lfg_searches (id, group_id, searcher_id, place, status, created_at, expires_at)
-         VALUES (?, ?, ?, ?, 'open', ?, ?)`,
+        `INSERT INTO lfg_searches (id, group_id, searcher_id, place, online, status, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, 'open', ?, ?)`,
       )
-      .bind(search.id, search.group_id, search.searcher_id, search.place, search.created_at, search.expires_at),
+      .bind(search.id, search.group_id, search.searcher_id, search.place, search.online, search.created_at, search.expires_at),
     db
       .prepare(
         `INSERT INTO lfg_seats (search_id, player_id, position)
@@ -187,12 +189,14 @@ function releaseStatement(db: D1Database, searchId: string, playerId: string): D
 
 /**
  * The searcher takes someone who said they're coming. Taking the last
- * missing player closes the search as full.
+ * missing player closes the search as full, after `onFull` has worked: if it
+ * fails nothing is stored, and taking them again retries it.
  */
 export async function take(
   db: D1Database,
   search: SearchRow,
   playerId: string,
+  onFull: (seated: string[]) => Promise<void>,
   now = Date.now(),
 ): Promise<{ ok: true; added: boolean; full: boolean } | { ok: false; error: LfgError }> {
   if (statusOf(search, now) !== "open") return { ok: false, error: "lfg_closed" };
@@ -211,7 +215,10 @@ export async function take(
       .prepare("INSERT INTO lfg_seats (search_id, player_id, position, taken_at) VALUES (?, ?, ?, ?)")
       .bind(search.id, playerId, position, at),
   ];
-  if (full) stmts.push(closeStatement(db, search.id, "full", at));
+  if (full) {
+    stmts.push(closeStatement(db, search.id, "full", at));
+    await onFull([...seats.map((s) => s.player_id), playerId]);
+  }
   await db.batch(stmts);
   return { ok: true, added: true, full };
 }
@@ -268,6 +275,7 @@ export async function searchDetail(db: D1Database, s: SearchRow, viewerId: strin
     group: toGroupRef(group!),
     searcher: toPlayerDTO(people.get(s.searcher_id)!),
     place: s.place,
+    online: s.online === 1,
     status: statusOf(s, now),
     missing: TABLE_SEATS - seats.length,
     seats: seats.flatMap((x) => {
