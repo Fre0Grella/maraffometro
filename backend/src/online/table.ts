@@ -68,9 +68,10 @@ export class OnlineTable extends DurableObject<Bindings> {
     await this.ctx.storage.setAlarm(Date.now() + FORGET_MS);
   }
 
-  /** The compagnia the table belongs to; null if there is no such table. */
-  async groupId(): Promise<string | null> {
-    return this.saved?.state.groupId ?? null;
+  /** Whose table it is, and whether it's over; null if there is no such table. */
+  async about(): Promise<{ groupId: string; over: boolean } | null> {
+    const s = this.saved?.state;
+    return s ? { groupId: s.groupId, over: s.phase === "ended" } : null;
   }
 
   /** A phone's socket. The route has already checked who it is. */

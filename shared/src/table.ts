@@ -102,6 +102,7 @@ export type TableAction =
   | { type: "swap"; a: Seat; b: Seat }
   | { type: "target"; target: SetTarget }
   | { type: "start" }
+  | { type: "close" }
   | { type: "cut"; at: number }
   | { type: "knock" }
   | { type: "dealing"; dealing: Dealing }
@@ -239,6 +240,12 @@ export function act(before: TableState, playerId: string, action: TableAction, r
       if (!opener) return refuse("not_opener");
       s.startedAt = now;
       startSet(s, s.target, seatAt(Math.floor(random() * 4)), random);
+      return done;
+
+    case "close":
+      if (s.phase !== "lobby") return refuse("not_now");
+      if (!opener) return refuse("not_opener");
+      end(s);
       return done;
 
     // Holding and ending: open to anyone seated, whoever's turn it is
@@ -445,4 +452,6 @@ export interface OnlineTableDTO {
   group: GroupRefDTO;
   /** The caller belongs to that compagnia: only members can open the socket. */
   member: boolean;
+  /** Played to the end, or closed before starting: nothing to go back to. */
+  over: boolean;
 }

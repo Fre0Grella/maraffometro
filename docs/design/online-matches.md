@@ -64,6 +64,8 @@ A pause can happen in any state and goes back to it.
 - The opener's current compagnia. Signed-in members only: whoever opens the
   link without being one signs in and joins first.
 - The opener arranges the pairs and picks 31, 41 or 51.
+- The opener can close the table before it starts; left alone, it's deleted
+  after an hour.
 - Chat is open from the moment the table exists.
 
 ### Cut and deal
@@ -157,7 +159,7 @@ slides, flies, or lands with a knock.
 | Endpoint | |
 | --- | --- |
 | `POST /api/v1/online` | `{ groupId }` → `{ id }`; members only |
-| `GET /api/v1/online/:id` | the table's compagnia, and whether you belong to it |
+| `GET /api/v1/online/:id` | the table's compagnia, whether you belong to it, whether it's over |
 | `GET /api/v1/online/:id/socket` | the WebSocket; needs the session, membership and our own `Origin` |
 
 Page: `/online/:id` (`/table` is the scorekeeper).

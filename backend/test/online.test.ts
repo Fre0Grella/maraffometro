@@ -103,7 +103,7 @@ beforeEach(async () => {
       const table = tables.get(name)!;
       return {
         open: async (...args: Parameters<OnlineTable["open"]>) => (await table.ready, table.object.open(...args)),
-        groupId: async () => (await table.ready, table.object.groupId()),
+        about: async () => (await table.ready, table.object.about()),
       };
     },
   };
@@ -178,6 +178,19 @@ describe("opening and joining", () => {
     const late = await table.phone("someone-else");
     expect(late.closedWith).toBe(CLOSED_NOT_SEATED);
     expect(late.heard).toEqual([]);
+  });
+
+  it("can be closed by its opener before it starts, leaving nothing", async () => {
+    const { id, phones } = await opened();
+    const about = () => json<OnlineTableDTO>(call("GET", `/online/${id}`, players[1]!.cookie));
+    await phones[1]!.says({ type: "sit" });
+    await phones[1]!.says({ type: "close" });
+    expect(phones[1]!.last("refused")!.refusal).toBe("not_opener");
+    expect((await about()).over).toBe(false);
+    await phones[0]!.says({ type: "close" });
+    expect(phones[1]!.view.phase).toBe("ended");
+    expect((await about()).over).toBe(true);
+    expect(await json<MatchSummaryDTO[]>(call("GET", `/matches?group=${group.id}`))).toEqual([]);
   });
 
   it("sends away whoever was only looking when it starts", async () => {

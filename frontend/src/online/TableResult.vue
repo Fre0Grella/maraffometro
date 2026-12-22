@@ -22,7 +22,7 @@ const winner = computed(() => {
 
 <template>
   <section class="page">
-    <h1>Partita finita</h1>
+    <h1>{{ view.startedAt ? "Partita finita" : "Tavolo chiuso" }}</h1>
 
     <template v-if="sets.length">
       <div class="result card">

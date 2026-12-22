@@ -4,10 +4,10 @@ import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 import { useRegisterSW } from "virtual:pwa-register/vue";
 import type { PickablePlayerDTO } from "@maraffometro/shared";
-import { api } from "@/api/client";
-import { invalidateResults, keys, useMe } from "@/api/queries";
+import { api, ApiError } from "@/api/client";
+import { invalidateResults, keys, useMe, useOnlineTable } from "@/api/queries";
 import { takePendingPath, useCurrentGroup } from "@/composables/group";
-import { openTable } from "@/composables/openTable";
+import { noteTable, openTable } from "@/composables/openTable";
 import { online } from "@/composables/pwa";
 import { refreshPush } from "@/composables/push";
 import { reportLiveMatch } from "@/composables/liveReporter";
@@ -59,6 +59,15 @@ watch(
   },
   { immediate: true },
 );
+
+// The online table to go back to: forgotten once it's over, closed or deleted.
+const { data: table, error: tableError } = useOnlineTable(
+  () => openTable.value ?? "",
+  () => !!me.value && !!openTable.value,
+);
+watch([table, tableError], ([now, e]) => {
+  if (now?.over || (e instanceof ApiError && e.code === "online_not_found")) noteTable(openTable.value!, false);
+});
 
 // Opened a shared link while signed out, then signed in: back to it.
 watch(

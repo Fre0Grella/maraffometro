@@ -81,6 +81,7 @@ const canRemove = (seat: Seat) => isOpener.value && view.value.seats[seat] !== v
     <button v-if="isOpener" class="btn block go" :disabled="!full" @click="table.send({ type: 'start' })">
       {{ full ? "Si gioca" : "Aspetta di essere in quattro" }}
     </button>
+    <button v-if="isOpener" class="btn block ghost" @click="table.send({ type: 'close' })">Chiudi il tavolo</button>
     <p v-else class="muted hint" role="status">Dà il via {{ openerName }}, quando siete in quattro.</p>
   </section>
 </template>
@@ -112,7 +113,7 @@ h1 {
   margin-top: 12px;
 }
 .go {
-  margin-top: 18px;
+  margin: 18px 0 12px;
   min-height: 56px;
 }
 </style>
