@@ -136,10 +136,10 @@ onBeforeUnmount(() => {
     </div>
   </header>
 
-  <div v-if="!onTable && me && openTable" class="outbox update">
-    <span>Sei a un tavolo online.</span>
-    <RouterLink :to="`/online/${openTable}`" class="btn small">Riconnettiti</RouterLink>
-  </div>
+  <RouterLink v-if="!onTable && me && openTable" :to="`/online/${openTable}`" class="rejoin">
+    <span>Sei a un tavolo online</span>
+    <strong>Riconnettiti <span aria-hidden="true">→</span></strong>
+  </RouterLink>
 
   <div v-if="!onTable && needRefresh" class="outbox update">
     <span>È pronta una nuova versione.</span>
@@ -226,6 +226,26 @@ onBeforeUnmount(() => {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+.rejoin {
+  display: grid;
+  gap: 12px;
+  max-width: 608px;
+  margin: 8px auto 4px;
+  padding: 18px 16px 16px;
+  border-radius: var(--radius);
+  background: var(--felt);
+  color: #f4ecdd;
+  text-align: center;
+  text-decoration: none;
+  font-weight: 600;
+}
+.rejoin strong {
+  padding: 14px;
+  border-radius: 999px;
+  background: #e2b04a;
+  color: #2a1f17;
+  font-size: 1.25rem;
+}
 .outbox.update {
   background: var(--team-b-soft);
 }
@@ -245,6 +265,9 @@ onBeforeUnmount(() => {
 @media (max-width: 640px) {
   .outbox {
     margin: 4px 16px 0;
+  }
+  .rejoin {
+    margin: 8px 16px 4px;
   }
 }
 .play {
