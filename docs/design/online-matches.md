@@ -64,8 +64,9 @@ A pause can happen in any state and goes back to it.
 - The opener's current compagnia. Signed-in members only: whoever opens the
   link without being one signs in and joins first.
 - The opener arranges the pairs and picks 31, 41 or 51.
-- The opener can close the table before it starts; left alone, it's deleted
-  after an hour.
+- While nobody else is seated, *Gioca online* takes the opener back to the
+  same table instead of opening another. Left alone, it's deleted after an
+  hour or two.
 - Chat is open from the moment the table exists.
 
 ### Cut and deal
@@ -119,7 +120,7 @@ slides, flies, or lands with a knock.
 | It's your turn and you're thinking | "sta pensando…" |
 | After 20 s | the others can knock to wake you; a push if your app is closed and notifications are on |
 | Phone locked, signal lost | "sta tornando…"; you come back to the same cards |
-| You leave the page or close the app | *Riconnettiti*, on every page of the app, takes you back; only on the phone you sat down with |
+| You leave the page or close the app | *Riconnettiti*, on every page of the app, takes you back, unless nobody else is seated; only on the phone you sat down with |
 | Someone taps *Devo andare*, or is gone 3 minutes and someone taps *Pausa* | the match is **paused**, cards as they were |
 | All four are back and tap *Riprendi* | it goes on |
 | Never resumed | deleted after 7 days: not recorded, no rating, finished sets included |
@@ -159,7 +160,7 @@ slides, flies, or lands with a knock.
 | Endpoint | |
 | --- | --- |
 | `POST /api/v1/online` | `{ groupId }` → `{ id }`; members only |
-| `GET /api/v1/online/:id` | the table's compagnia, whether you belong to it, whether it's over |
+| `GET /api/v1/online/:id` | the table's compagnia, whether you belong to it, whether others are seated, whether it's over |
 | `GET /api/v1/online/:id/socket` | the WebSocket; needs the session, membership and our own `Origin` |
 
 Page: `/online/:id` (`/table` is the scorekeeper).

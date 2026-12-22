@@ -2,7 +2,8 @@
 import { computed, ref, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { suggestGroup, type PlayerDTO, type Seat, type SetTarget } from "@maraffometro/shared";
-import { useMe, useOpenTable, usePlayers, useSearch } from "@/api/queries";
+import { useMe, useOnlineTable, useOpenTable, usePlayers, useSearch } from "@/api/queries";
+import { openTable } from "@/composables/openTable";
 import { online } from "@/composables/pwa";
 import { useCurrentGroup } from "@/composables/group";
 import { useLiveMatch, type MatchGroup } from "@/stores/live";
@@ -109,9 +110,13 @@ const stopPrefill = watch(
 
 // ── Online ──────────────────────────────────────────────────────────────
 // A table of its own: friends sit down from the link. See docs/design/online-matches.md.
-const openTable = useOpenTable();
+const newTable = useOpenTable();
+const { data: oldTable } = useOnlineTable(() => openTable.value ?? "", () => !!openTable.value);
 function playOnline() {
-  if (pickerGroup.value) openTable.mutate(pickerGroup.value, { onSuccess: ({ id }) => router.push(`/online/${id}`) });
+  // Still alone at the table opened before: back to that one.
+  const old = oldTable.value;
+  if (old && !old.over && !old.others && old.group.id === pickerGroup.value) return router.push(`/online/${old.id}`);
+  if (pickerGroup.value) newTable.mutate(pickerGroup.value, { onSuccess: ({ id }) => router.push(`/online/${id}`) });
 }
 
 function start() {
@@ -165,10 +170,10 @@ function start() {
         </p>
       </template>
       <template v-if="pickerGroup">
-        <button class="btn block ghost online" :disabled="!online || openTable.isPending.value" @click="playOnline">
+        <button class="btn block ghost online" :disabled="!online || newTable.isPending.value" @click="playOnline">
           Gioca online
         </button>
-        <p v-if="openTable.error.value" class="error" role="alert">{{ openTable.error.value.message }}</p>
+        <p v-if="newTable.error.value" class="error" role="alert">{{ newTable.error.value.message }}</p>
         <p class="muted hint">
           {{ online ? "Ognuno dal suo telefono, con le carte: mandi il link agli altri." : "Serve la connessione per giocare online." }}
         </p>

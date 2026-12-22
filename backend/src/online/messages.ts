@@ -11,7 +11,6 @@ const message = z.discriminatedUnion("type", [
   z.object({ type: z.literal("swap"), a: seat, b: seat }),
   z.object({ type: z.literal("target"), target }),
   z.object({ type: z.literal("start") }),
-  z.object({ type: z.literal("close") }),
   z.object({ type: z.literal("cut"), at: z.number() }),
   z.object({ type: z.literal("knock") }),
   z.object({

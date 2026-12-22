@@ -20,7 +20,7 @@ async function findTable(c: Context<AppEnv>, id: string) {
   if (!z.uuid().safeParse(id).success) return null;
   const about = await tableOf(c, id).about();
   const group = about && (await getGroup(c.env.db, about.groupId));
-  return group ? { group, over: about.over } : null;
+  return group ? { ...about, group } : null;
 }
 
 online.post("/", zValidator("json", z.object({ groupId: z.string() }), invalid), async (c) => {
@@ -38,9 +38,9 @@ online.get("/:id", async (c) => {
   const id = c.req.param("id");
   const table = await findTable(c, id);
   if (!table) return fail(c, "online_not_found");
-  const { group, over } = table;
+  const { group, others, over } = table;
   const member = (await membership(c.env.db, group.id, c.var.playerId!)) === "member";
-  return c.json<OnlineTableDTO>({ id, group: toGroupRef(group), member, over });
+  return c.json<OnlineTableDTO>({ id, group: toGroupRef(group), member, others, over });
 });
 
 online.get("/:id/socket", async (c) => {

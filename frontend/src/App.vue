@@ -60,7 +60,7 @@ watch(
   { immediate: true },
 );
 
-// The online table to go back to: forgotten once it's over, closed or deleted.
+// The online table to go back to, unless nobody else is there: forgotten once it's over or deleted.
 const { data: table, error: tableError } = useOnlineTable(
   () => openTable.value ?? "",
   () => !!me.value && !!openTable.value,
@@ -145,7 +145,7 @@ onBeforeUnmount(() => {
     </div>
   </header>
 
-  <RouterLink v-if="!onTable && me && openTable" :to="`/online/${openTable}`" class="rejoin">
+  <RouterLink v-if="!onTable && me && openTable && table?.others" :to="`/online/${openTable}`" class="rejoin">
     <span>Sei a un tavolo online</span>
     <strong>Riconnettiti <span aria-hidden="true">→</span></strong>
   </RouterLink>
