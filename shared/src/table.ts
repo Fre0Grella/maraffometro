@@ -76,7 +76,6 @@ export interface TableState {
   manoSeat: Seat | null;
   /** Cards not dealt yet, top first. */
   deck: Card[];
-  knocked: boolean;
   /** Null after a knock, until the dealer chooses. */
   dealing: Dealing | null;
   /** Batches already thrown, counted one player at a time. */
@@ -145,7 +144,6 @@ function clearedHand(deck: Card[]) {
   return {
     manoSeat: null as Seat | null,
     deck,
-    knocked: false,
     dealing: null as Dealing | null,
     thrown: 0,
     hands: [[], [], [], []] as TableState["hands"],
@@ -272,7 +270,6 @@ export function act(before: TableState, playerId: string, action: TableAction, r
       s.phase = "deal";
       return done;
     case "knock":
-      s.knocked = true;
       s.phase = "deal";
       return done;
     case "dealing":

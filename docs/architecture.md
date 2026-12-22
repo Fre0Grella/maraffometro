@@ -66,12 +66,15 @@ C4Container
   Container(spa, "Web app", "Vue 3, Pinia, TanStack Query, PWA", "Scorekeeper, outbox, views")
   Container(proxy, "Pages Functions", "functions/", "Proxy /api and /auth to the Worker")
   Container(api, "API Worker", "Hono", "Auth, REST /api/v1, rating engine")
+  Container(table, "Online table", "Durable Object, one per table", "Deals, applies the rules, shows each phone its own cards")
   ContainerDb(db, "D1", "SQLite", "Players, compagnie, matches, hands, ratings, votes, notifications")
   Container(shared, "shared", "TypeScript package", "Game rules, DTOs")
   Rel(player, spa, "Uses")
   Rel(spa, proxy, "fetch", "same origin")
   Rel(proxy, api, "Service binding")
   Rel(api, db, "SQL")
+  Rel(api, table, "WebSocket, after checking session and membership")
+  Rel(table, db, "Records the finished match")
   Rel(spa, shared, "imports")
   Rel(api, shared, "imports")
 ```
@@ -79,13 +82,15 @@ C4Container
 | Block | Contents |
 | --- | --- |
 | `frontend/` | Views, the live scorekeeper store (`stores/live.ts`) and its reporter, the outbox (`stores/outbox.ts`), API client and queries, push handlers (`public/push-sw.js`). |
+| `frontend/src/online/` | The online table's screen and its WebSocket (`connection.ts`). |
 | `frontend/functions/` | The same-origin proxy. |
 | `backend/src/routes/` | `auth.ts` (Google OAuth, JWT cookie), `api.ts` (REST), error codes. |
 | `backend/src/services/` | Players and guests, compagnie and removal votes, matches, ratings, stats, deletion votes, notifications, matches in progress, searches for players, push subscriptions, why a match moved the points (`pointsSummary.ts`) and the Vecchio who retells it (`explain.ts`). |
+| `backend/src/online/` | The online table (`table.ts`, a Durable Object), its messages, recording its match. |
 | `backend/src/push/` | Web Push protocol (encryption, VAPID) on WebCrypto. |
 | `backend/src/rating/` | The Bradley–Terry engine and its weights ([ranking.md](ranking.md)). |
 | `backend/migrations/` | D1 schema, applied in order by CI. |
-| `shared/` | `rules.ts` (hand and set scoring, who wins), `groups.ts` (which compagnia a new match goes in), `lfg.ts` (search limits and phrases), `dto.ts`. |
+| `shared/` | `rules.ts` (hand and set scoring, who wins), `cards.ts` and `table.ts` (the card game played online), `groups.ts` (which compagnia a new match goes in), `lfg.ts` (search limits and phrases), `dto.ts`. |
 
 Design docs:
 
@@ -96,7 +101,7 @@ Design docs:
 | Leaderboard: hiding provisional players | [design/leaderboard-filter.md](design/leaderboard-filter.md) | implemented |
 | Ongoing matches | [design/live-matches.md](design/live-matches.md) | implemented |
 | Cerca giocatori (push) | [design/lfg.md](design/lfg.md) | implemented |
-| Partite online | [design/online-matches.md](design/online-matches.md) | approved |
+| Partite online | [design/online-matches.md](design/online-matches.md) | step 1 of 2 built |
 
 ## 6. Runtime
 
@@ -157,6 +162,24 @@ A match in progress is reported by the scorekeeper's phone (`PUT
 /live/:id`, debounced, best-effort) and shown on the home page, polled
 every 30 s ([design](design/live-matches.md)).
 
+### An online match
+
+```mermaid
+sequenceDiagram
+  participant P as Four phones
+  participant W as Worker
+  participant T as Table (Durable Object)
+  participant D as D1
+  P->>W: POST /online, then the WebSocket /online/:id/socket
+  W->>T: the socket, with the player's id
+  loop every move
+    P->>T: action (cut, trump, play…)
+    T->>T: apply shared/table, store the state
+    T-->>P: each phone its own view
+  end
+  T->>D: match, ratings (retried until written)
+```
+
 ## 7. Deployment
 
 ```mermaid
@@ -169,7 +192,8 @@ flowchart LR
 
 The Worker has no public URL (`workers_dev: false`); it is reached only
 through the Pages service binding, and through its own `SELF` binding for
-batches of pushes. CI records a D1 restore point (Time Travel bookmark)
+batches of pushes. Online tables are a Durable Object class of the same
+Worker, created by the `migrations` in `wrangler.jsonc`. CI records a D1 restore point (Time Travel bookmark)
 before applying migrations. Secrets (`JWT_SECRET`, Google client,
 `ADMIN_EMAILS`, the VAPID key pair) live in GitHub and are pushed to the
 Worker by CI.
@@ -188,8 +212,8 @@ Locally, `wrangler dev --env local` uses a SQLite file and a demo sign-in.
   Searches for players are the exception to open reads: they say where
   people are, so only the compagnia's members see them.
 - **Notifications.** Two channels: the bell (rows in D1, polled, for votes
-  and renames) and Web Push (for searches for players only, opt-in per
-  device and per compagnia). A push is a courtesy, never the record: the
+  and renames) and Web Push (for searches for players, opt-in per device
+  and per compagnia, and for your turn at an online table). A push is a courtesy, never the record: the
   page it opens always shows the current state.
 - **Errors.** The API answers with stable error codes; the app maps them to
   Italian messages.

@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { invalidateResults, keys } from "@/api/queries";
 import BottomSheet from "@/components/BottomSheet.vue";
+import { useWakeLock } from "@/composables/wakeLock";
 import { useTable } from "./connection";
 import EndVote from "./EndVote.vue";
 import TableLobby from "./TableLobby.vue";
@@ -13,6 +14,7 @@ import TableResult from "./TableResult.vue";
 
 const props = defineProps<{ id: string }>();
 const table = useTable(props.id);
+useWakeLock();
 const { state } = table;
 const view = computed(() => state.view);
 const playing = computed(() => !!view.value && view.value.phase !== "lobby" && view.value.phase !== "ended");

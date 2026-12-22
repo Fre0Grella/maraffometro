@@ -2,18 +2,17 @@
 <script setup lang="ts">
 import { rankOf, suitOf, type Card } from "@maraffometro/shared";
 import { computed } from "vue";
+import { cardName } from "./layout";
 
 const props = defineProps<{ card: Card | null }>();
 
-/** Corner label and spoken name of ranks 1 to 10. */
+/** Corner label of ranks 1 to 10. */
 const INDEX = ["A", "2", "3", "4", "5", "6", "7", "F", "C", "R"];
-const NAMES = ["Asso", "2", "3", "4", "5", "6", "7", "Fante", "Cavallo", "Re"];
 
 const face = computed(() => {
   if (!props.card) return null;
-  const rank = rankOf(props.card) - 1;
   const suit = suitOf(props.card);
-  return { suit, index: INDEX[rank]!, label: `${NAMES[rank]!} di ${suit}`, src: `/carte/${props.card}.webp` };
+  return { suit, index: INDEX[rankOf(props.card) - 1]!, label: cardName(props.card), src: `/carte/${props.card}.webp` };
 });
 </script>
 

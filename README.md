@@ -13,6 +13,9 @@ Romagna card game, made for the friends who play it every lunch break.
   the rest of the 11) and, if it happened, who had the **maraffa** (+3). Set
   lengths (31/41/51) are chosen as you go, so bo3s like 41-41-31 work naturally.
   The match lives on the phone until it's sent, and is retried if the wifi drops.
+- **Play online**: four friends of a compagnia, each on their own phone, with
+  the cards: cut or knock, deal, calls, tricks. It counts like any other match.
+  See [docs/design/online-matches.md](docs/design/online-matches.md).
 - **Ranking** that measures skill, not attendance: a Bayesian Bradley–Terry
   model over the whole history, aware of partners and opponents.
   See [docs/ranking.md](docs/ranking.md).

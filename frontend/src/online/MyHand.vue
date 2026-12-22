@@ -82,7 +82,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
 .hand {
   display: flex;
   flex-direction: column;
-  padding: 0 6px env(safe-area-inset-bottom);
+  padding: 0 6px;
 }
 .maraffa {
   margin: 0 0 6px;

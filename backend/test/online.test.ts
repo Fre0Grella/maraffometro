@@ -12,6 +12,7 @@ import {
 } from "@maraffometro/shared";
 import type { Bindings } from "../src/env";
 import { OnlineTable } from "../src/online/table";
+import { Device, stubPushService, vapidSecrets } from "./pushDevice";
 import { board, call, compagnia, env, json, login, resetEnv, type Session } from "./helpers";
 
 /** A phone, as the table's end of its socket. */
@@ -178,6 +179,16 @@ describe("opening and joining", () => {
     expect(late.closedWith).toBe(CLOSED_NOT_SEATED);
     expect(late.heard).toEqual([]);
   });
+
+  it("sends away whoever was only looking when it starts", async () => {
+    const { table, phones } = await opened();
+    const fifth = await table.phone("someone-else");
+    for (const p of phones.slice(1)) await p.says({ type: "sit" });
+    await phones[0]!.says({ type: "start" });
+    expect(fifth.closedWith).toBe(CLOSED_NOT_SEATED);
+    expect(fifth.view.phase).toBe("lobby");
+    expect(phones.map((p) => p.closedWith)).toEqual([null, null, null, null]);
+  });
 });
 
 describe("a match", () => {
@@ -231,6 +242,43 @@ describe("a match", () => {
     const again = await table.phone(players[1]!.me.id);
     expect(again.view.myHand).toEqual(before);
     expect(phones[0]!.last("view")!.online).toEqual([0, 1, 2, 3]);
+  });
+
+  it("goes on if the names can't be read after a sleep", async () => {
+    const { table, phones } = await started();
+    await table.wake();
+    const db = env.db as D1Database;
+    const prepare = db.prepare;
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.prepare = () => {
+      throw new Error("D1 is down");
+    };
+    try {
+      await phones.find((p) => p.view.waitingFor[0] === p.view.mySeat)!.says({ type: "cut", at: 20 });
+    } finally {
+      db.prepare = prepare;
+      quiet.mockRestore();
+    }
+    for (const p of phones) expect(p.view.phase).toBe("deal");
+  });
+
+  it("pushes the turn only to a player who is away", async () => {
+    Object.assign(env, await vapidSecrets());
+    const devices: Device[] = [];
+    for (const p of players) {
+      const device = await Device.create(p.me.name);
+      await call("PUT", "/push/subscription", p.cookie, device.subscription);
+      devices.push(device);
+    }
+    stubPushService(devices);
+    const { id, table, phones } = await started();
+    const cutter = phones[0]!.view.waitingFor[0]!;
+    const dealer = phones[0]!.view.dealer;
+    await phones[dealer]!.hangsUp();
+    await phones[cutter]!.says({ type: "cut", at: 20 });
+    await Promise.all(table.work);
+    expect(devices[dealer]!.received).toMatchObject([{ title: "Tocca a te!", url: `/online/${id}` }]);
+    expect(devices.flatMap((d) => d.received)).toHaveLength(1);
   });
 
   it("is forgotten after a week without a move, and counts nothing", async () => {

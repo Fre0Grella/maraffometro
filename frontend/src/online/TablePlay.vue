@@ -148,6 +148,7 @@ const others = computed(() => SEATS.filter((s) => s !== me.value));
   width: 100%;
   max-width: 480px;
   margin: 0 auto;
+  padding-bottom: env(safe-area-inset-bottom);
   overflow: hidden;
   background: var(--felt);
   color: #f4ecdd;

@@ -1,6 +1,6 @@
 # Partite online (online matches)
 
-**Status:** approved
+**Status:** approved; step 1 (a full match) built, step 2 (the feeling) to do
 
 ## Goals
 
@@ -33,11 +33,11 @@ flowchart LR
 
 - Free plan: 100,000 requests and 100,000 written rows a day; over that,
   operations fail, nothing is billed. With one row written per move, that is
-  about 80 long matches a day (estimate).
+  about 65 long matches a day (estimate, from 62 messages per hand measured).
 - It uses the WebSocket Hibernation API, so a table where everyone is
   thinking costs nothing.
-- **To prove first:** that a WebSocket passes through the Pages service
-  binding; the docs don't say. If it doesn't, the phone connects to the
+- A WebSocket passes through the Pages service binding in the local runtime.
+  **To confirm at the first deploy.** If it doesn't there, the phone connects to the
   Worker directly with a short-lived token.
 
 ## A match, from start to end
@@ -156,13 +156,14 @@ slides, flies, or lands with a knock.
 | Endpoint | |
 | --- | --- |
 | `POST /api/v1/online` | `{ groupId }` → `{ id }`; members only |
+| `GET /api/v1/online/:id` | the table's compagnia, and whether you belong to it |
 | `GET /api/v1/online/:id/socket` | the WebSocket; needs the session, membership and our own `Origin` |
 
 Page: `/online/:id` (`/table` is the scorekeeper).
 
-The phone sends **actions** (`sit`, `start`, `cut`, `knock`, `deal`,
-`trump`, `play` with calls, `collect`, `showLast`, `pause`, `resume`,
-`next`, `say`, `throw`, `chat`), checked with zod and against the rules. The
+The phone sends **actions** (`sit`, `start`, `cut`, `knock`, `trump`,
+`play` with calls, `pause`… the full list is `ToTable` in
+`shared/src/table.ts`), checked with zod and against the rules. The
 table answers each player with their whole **view**: their cards, how many
 the others hold, the trick, the score. Never deltas, so reconnecting is the
 same as any other update. The deck's position while cutting is only relayed,
@@ -184,7 +185,8 @@ never stored.
 
 | Where | What |
 | --- | --- |
-| `shared/src/maraffa.ts` | The card game as pure functions: deal, legal cards, true calls, who takes the trick, the points. Produces the `Hand` that `rules.ts` already scores |
+| `shared/src/cards.ts` | The deck as pure functions: legal cards, true calls, who takes the trick, the points |
+| `shared/src/table.ts` | The table as one pure function, `act`, and what each player may see of it, `viewOf`. Produces the `Hand` that `rules.ts` already scores |
 | `backend/src/online/table.ts` | The Durable Object: sockets, state, pauses, recording |
 | `backend/src/routes/online.ts` | Opening a table, letting a socket in |
 | `frontend/src/views/OnlineView.vue`, `frontend/src/online/` | The table screen and its socket |

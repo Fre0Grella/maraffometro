@@ -124,6 +124,7 @@ export class OnlineTable extends DurableObject<Bindings> {
     }
     const after = (saved.state = outcome.state);
     this.save();
+    if (action.type === "start") this.dismissUnseated(after);
     await this.showEveryone();
     if (after.phase === "ended") {
       if (after.startedAt) await this.close();
@@ -133,6 +134,13 @@ export class OnlineTable extends DurableObject<Bindings> {
       this.inBackground(showLive(this.env.db, after));
     }
     this.callAbsent(before, after);
+  }
+
+  /** Whoever was only looking at the lobby: a match has no spectators. */
+  private dismissUnseated(s: TableState): void {
+    for (const socket of this.sockets()) {
+      if (!s.seats.includes(this.playerOf(socket))) socket.close(CLOSED_NOT_SEATED, "not seated");
+    }
   }
 
   private async moment(s: TableState, playerId: string, m: Exclude<ToTable, TableAction>): Promise<void> {
@@ -246,11 +254,15 @@ export class OnlineTable extends DurableObject<Bindings> {
     }
   }
 
-  /** Loads who is seated, once each. */
+  /** Loads who is seated, once each. Without their names the game still goes on. */
   private async meet(s: TableState): Promise<void> {
     const unknown = s.seats.filter((id): id is string => id !== null && !this.people[id]);
     if (unknown.length === 0) return;
-    for (const [id, row] of await playersById(this.env.db, unknown)) this.people[id] = toPlayerDTO(row);
+    try {
+      for (const [id, row] of await playersById(this.env.db, unknown)) this.people[id] = toPlayerDTO(row);
+    } catch (e) {
+      console.error("[online] names not loaded", e);
+    }
   }
 
   /** A push to whoever has just become the one awaited, if their phone isn't connected. */
