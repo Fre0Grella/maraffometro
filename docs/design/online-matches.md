@@ -1,6 +1,7 @@
 # Partite online (online matches)
 
-**Status:** approved; step 1 (a full match) built, step 2 (the feeling) to do
+**Status:** approved; step 1 (a full match) built, and the *Online* switch in
+*Cerca chi manca*; the rest of step 2 (the feeling) to do
 
 ## Goals
 
@@ -61,7 +62,8 @@ A pause can happen in any state and goes back to it.
 
 ### Lobby
 
-- The opener's current compagnia. Signed-in members only: whoever opens the
+- The opener's current compagnia, or a search for players
+  ([lfg](lfg.md)), which seats its four. Signed-in members only: whoever opens the
   link without being one signs in and joins first.
 - The opener arranges the pairs and picks 31, 41 or 51.
 - While nobody else is seated, *Gioca online* takes the opener back to the
@@ -178,7 +180,7 @@ never stored.
 - The table's state: one row in the object's own storage, rewritten at every
   move. An alarm deletes it (an hour after the end or an unstarted lobby, 7
   days after a pause).
-- `matches.online` (0 by default) and, for step 2, `lfg_searches.online`.
+- `matches.online` and `lfg_searches.online` (0 by default).
   Both only add a column; existing rows don't change.
 - Recorded with the existing `insertMatch`, with the table's id as match id,
   so a retry is recognised; `recorded_by` is the opener.

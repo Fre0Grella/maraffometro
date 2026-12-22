@@ -15,6 +15,7 @@ import {
   type LfgDTO,
 } from "@maraffometro/shared";
 import type { AppEnv } from "../env";
+import { tableOf } from "../online/table";
 import { requireAuth } from "./auth";
 import { inBackground } from "./background";
 import { fail } from "./errors";
@@ -36,7 +37,8 @@ import {
   type LfgResult,
   type SearchRow,
 } from "../services/lfg";
-import { callPlayers, tellClosed, tellSearcher, tellTaken } from "../services/lfgNotices";
+import { playersById } from "../services/players";
+import { callPlayers, tellClosed, tellSearcher, tellTableReady, tellTaken } from "../services/lfgNotices";
 
 const lfg = new Hono<AppEnv>();
 lfg.use("*", requireAuth);
@@ -56,6 +58,7 @@ const startSchema = z.object({
   groupId: z.string(),
   present: z.array(z.string()).min(1).max(TABLE_SEATS - 1),
   place: optionalText(LFG_PLACE_MAX),
+  online: z.boolean().default(false),
   minutes: oneOf(LFG_MINUTES).optional(),
 });
 
@@ -111,12 +114,14 @@ lfg.post("/", zValidator("json", startSchema, invalid), async (c) => {
   const problem =
     membershipProblem(await membership(db, body.groupId, me)) ?? (await seatProblem(db, body.present, me, body.groupId));
   if (problem) return fail(c, problem);
+  if (body.online && [...(await playersById(db, body.present)).values()].some((p) => !p.google_sub)) return fail(c, "lfg_online_guest");
 
   const { search, stopped } = await startSearch(db, {
     groupId: body.groupId,
     searcherId: me,
     present: body.present,
     place: body.place,
+    online: body.online,
     minutes: body.minutes ?? LFG_DEFAULT_MINUTES,
   });
   const to = await whoToCall(db, search);
@@ -160,11 +165,17 @@ lfg.post("/:id/take", zValidator("json", playerSchema, invalid), async (c) => {
   const s = await loadMine(c);
   if (s instanceof Response) return s;
   const { playerId } = c.req.valid("json");
-  const result = await take(c.env.db, s, playerId);
+  // An online search's table has the search's id, so it can't open twice.
+  const result = await take(c.env.db, s, playerId, async (seated) => {
+    if (s.online) await tableOf(c.env, s.id).open(s.id, s.group_id, s.searcher_id, seated.filter((id) => id !== s.searcher_id));
+  });
   const out = await answer(c, s, result);
   if (out instanceof Response) return out;
   if (result.ok && result.added) {
-    await inBackground(c, Promise.all([tellTaken(c.env, out, playerId), result.full ? closed(c, out) : null]));
+    await inBackground(c, Promise.all([
+        out.online && result.full ? tellTableReady(c.env, out) : tellTaken(c.env, out, playerId),
+        result.full ? closed(c, out) : null,
+      ]));
   }
   return c.json(out);
 });

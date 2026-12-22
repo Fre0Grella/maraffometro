@@ -43,6 +43,7 @@ export const API_ERRORS = {
   lfg_own_search: [400, "You can't answer your own search"],
   lfg_table_full: [409, "The table is already full"],
   lfg_not_available: [400, "Only someone who said they're coming can be taken"],
+  lfg_online_guest: [400, "Guests can't play online: they have no account"],
   lfg_needs_a_seat: [400, "A search needs one to three players at the table, you included"],
   online_not_found: [404, "No such online table"],
   push_unavailable: [503, "Notifications are not configured on this server"],

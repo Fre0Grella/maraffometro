@@ -14,7 +14,7 @@ defineProps<{ search: LfgDTO }>();
       <strong v-if="search.mine">La tua ricerca · {{ missingText(search.missing).toLowerCase() }}</strong>
       <strong v-else>{{ search.searcher.name }} cerca {{ playersText(search.missing) }}</strong>
       <small class="muted">
-        <template v-if="search.place">{{ search.place }} · </template>{{ ago(search.createdAt) }}
+        <template v-if="search.online">Online · </template><template v-else-if="search.place">{{ search.place }} · </template>{{ ago(search.createdAt) }}
       </small>
     </span>
     <span class="go">{{ search.mine ? "Apri" : "Rispondi" }} →</span>

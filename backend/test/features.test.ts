@@ -463,3 +463,25 @@ describe("explaining a match's points", () => {
     expect((await call("POST", `/matches/${id}/explain`, cookie)).status).toBe(409);
   });
 });
+
+describe("migration 0007", () => {
+  it("keeps every search and marks it as not online", async () => {
+    let before: Record<string, unknown>[] = [];
+    env.db = createTestD1({
+      before: "0007",
+      run(db) {
+        db.exec(`
+          INSERT INTO players (id, google_sub, email, name) VALUES ('p1', 'dev-marco', 'marco@demo.local', 'Marco');
+          INSERT INTO groups (id, slug, name, created_by) VALUES ('poli', 'poli-abcd', 'Poli', 'p1');
+          INSERT INTO lfg_searches (id, group_id, searcher_id, place, status, called, created_at, expires_at)
+            VALUES ('s1', 'poli', 'p1', 'al bar', 'open', 3, '2026-12-20T12:00:00.000Z', '2026-12-20T12:30:00.000Z'),
+                   ('s2', 'poli', 'p1', NULL, 'full', 0, '2026-12-19T12:00:00.000Z', '2026-12-19T12:30:00.000Z');
+        `);
+        before = db.prepare("SELECT * FROM lfg_searches ORDER BY id").all() as Record<string, unknown>[];
+      },
+    });
+    const { results } = await (env.db as D1Database).prepare("SELECT * FROM lfg_searches ORDER BY id").all();
+    expect(before).toHaveLength(2);
+    expect(results).toEqual(before.map((r) => ({ ...r, online: 0 })));
+  });
+});

@@ -4,6 +4,7 @@ import {
   playable,
   suitOf,
   type FromTable,
+  type LfgDTO,
   type LiveMatchDTO,
   type MatchSummaryDTO,
   type OnlineTableDTO,
@@ -13,7 +14,7 @@ import {
 import type { Bindings } from "../src/env";
 import { OnlineTable } from "../src/online/table";
 import { Device, stubPushService, vapidSecrets } from "./pushDevice";
-import { board, call, compagnia, env, json, login, resetEnv, type Session } from "./helpers";
+import { board, call, compagnia, env, guest, json, login, resetEnv, type Session } from "./helpers";
 
 /** A phone, as the table's end of its socket. */
 class Phone {
@@ -198,6 +199,61 @@ describe("opening and joining", () => {
     expect(fifth.closedWith).toBe(CLOSED_NOT_SEATED);
     expect(fifth.view.phase).toBe("lobby");
     expect(phones.map((p) => p.closedWith)).toEqual([null, null, null, null]);
+  });
+});
+
+describe("a search for an online match", () => {
+  const post = (path: string, body: unknown, who = players[0]!) => call("POST", path, who.cookie, body);
+  const ids = () => players.map((p) => p.me.id);
+  async function searching() {
+    const s = await json<LfgDTO>(post("/lfg", { groupId: group.id, present: ids().slice(0, 2), place: "al bar", online: true }));
+    for (const p of players.slice(2)) await call("PUT", `/lfg/${s.id}/reply`, p.cookie, { answer: "yes" });
+    return { s, take: (i: number) => post(`/lfg/${s.id}/take`, { playerId: ids()[i] }) };
+  }
+
+  it("opens the table when it fills up, everyone seated and told", async () => {
+    Object.assign(env, await vapidSecrets());
+    const devices: Device[] = [];
+    for (const p of players) {
+      const device = await Device.create(p.me.name);
+      await call("PUT", "/push/subscription", p.cookie, device.subscription);
+      devices.push(device);
+    }
+    stubPushService(devices);
+    const { s, take } = await searching();
+    expect(s).toMatchObject({ online: true, place: null });
+    expect((await json<LfgDTO>(take(2))).status).toBe("open");
+    expect(tables.has(s.id) && tables.get(s.id)!.stored.size).toBeFalsy();
+    expect((await json<LfgDTO>(take(3))).status).toBe("full");
+
+    const phones = await Promise.all(ids().map((id) => tables.get(s.id)!.phone(id)));
+    expect(phones[0]!.view).toMatchObject({ phase: "lobby", openerId: ids()[0], seats: ids() });
+    expect(devices.map((d) => d.titles)).toEqual([
+      ["Carla: ci sono", "Dino: ci sono"],
+      ["Il tavolo è pronto!"],
+      ["Anna cerca 2 giocatori online", "Sei dentro!", "Il tavolo è pronto!"],
+      ["Anna cerca 2 giocatori online", "Il tavolo è pronto!"],
+    ]);
+    expect(devices[3]!.received.at(-1)!.url).toBe(`/online/${s.id}`);
+  });
+
+  it("can be tried again if the table doesn't open", async () => {
+    const { s, take } = await searching();
+    await take(2);
+    const { get } = env.TABLES as { get: unknown };
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    Object.assign(env.TABLES as object, { get: () => ({ open: () => Promise.reject(new Error("down")) }) });
+    expect((await take(3)).status).toBe(500);
+    Object.assign(env.TABLES as object, { get });
+    quiet.mockRestore();
+    expect((await json<LfgDTO>(call("GET", `/lfg/${s.id}`, players[0]!.cookie))).missing).toBe(1);
+    expect((await json<LfgDTO>(take(3))).status).toBe("full");
+  });
+
+  it("is refused with a guest at the table", async () => {
+    const { id } = await guest(players[0]!.cookie, "Pal");
+    const refusal = await json<{ error: string }>(post("/lfg", { groupId: group.id, present: [ids()[0], id], online: true }));
+    expect(refusal.error).toBe("lfg_online_guest");
   });
 });
 

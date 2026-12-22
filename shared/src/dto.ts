@@ -302,6 +302,8 @@ export interface LfgCreateDTO {
   /** Who is at the table already, the searcher included; 1 to 3 players. */
   present: string[];
   place?: string;
+  /** Everyone on their own phone; no guests, no place. */
+  online?: boolean;
   minutes?: number;
 }
 
@@ -328,6 +330,8 @@ export interface LfgDTO {
   group: GroupRefDTO;
   searcher: PlayerDTO;
   place: string | null;
+  /** For an online match: once full, its table is at `/online/:id`, with the search's id. */
+  online: boolean;
   status: LfgStatus;
   /** Seats still empty. */
   missing: number;

@@ -121,14 +121,15 @@ export type TableRefusal = "not_seated" | "not_opener" | "table_full" | "not_now
 
 export type TableOutcome = { ok: true; state: TableState } | { ok: false; refusal: TableRefusal };
 
-export function newTable(id: string, groupId: string, openerId: string): TableState {
+/** `others` are seated already, when a search for players filled the table. */
+export function newTable(id: string, groupId: string, openerId: string, others: string[] = []): TableState {
   return {
     id,
     groupId,
     openerId,
     startedAt: null,
     phase: "lobby",
-    seats: [openerId, null, null, null],
+    seats: [openerId, others[0] ?? null, others[1] ?? null, others[2] ?? null],
     target: 41,
     paused: null,
     dealer: 0,
