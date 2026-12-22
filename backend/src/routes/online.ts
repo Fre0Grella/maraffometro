@@ -15,11 +15,12 @@ online.use("*", requireAuth);
 
 const tableOf = (c: Context<AppEnv>, id: string) => c.env.TABLES.get(c.env.TABLES.idFromName(id));
 
-/** The compagnia of the table in the path; null for an id we never gave out. */
-async function groupOfTable(c: Context<AppEnv>, id: string) {
+/** The table in the path and its compagnia; null for an id we never gave out. */
+async function findTable(c: Context<AppEnv>, id: string) {
   if (!z.uuid().safeParse(id).success) return null;
-  const groupId = await tableOf(c, id).groupId();
-  return groupId ? getGroup(c.env.db, groupId) : null;
+  const about = await tableOf(c, id).about();
+  const group = about && (await getGroup(c.env.db, about.groupId));
+  return group ? { ...about, group } : null;
 }
 
 online.post("/", zValidator("json", z.object({ groupId: z.string() }), invalid), async (c) => {
@@ -35,10 +36,11 @@ online.post("/", zValidator("json", z.object({ groupId: z.string() }), invalid),
 
 online.get("/:id", async (c) => {
   const id = c.req.param("id");
-  const group = await groupOfTable(c, id);
-  if (!group) return fail(c, "online_not_found");
+  const table = await findTable(c, id);
+  if (!table) return fail(c, "online_not_found");
+  const { group, others, over } = table;
   const member = (await membership(c.env.db, group.id, c.var.playerId!)) === "member";
-  return c.json<OnlineTableDTO>({ id, group: toGroupRef(group), member });
+  return c.json<OnlineTableDTO>({ id, group: toGroupRef(group), member, others, over });
 });
 
 online.get("/:id/socket", async (c) => {
@@ -46,9 +48,9 @@ online.get("/:id/socket", async (c) => {
   // Browsers let any site open a socket here with the player's cookie: only ours may.
   if (c.req.header("origin") !== resolveFrontendUrl(c.env)) return fail(c, "invalid_request");
   const id = c.req.param("id");
-  const group = await groupOfTable(c, id);
-  if (!group) return fail(c, "online_not_found");
-  const problem = membershipProblem(await membership(c.env.db, group.id, c.var.playerId!));
+  const table = await findTable(c, id);
+  if (!table) return fail(c, "online_not_found");
+  const problem = membershipProblem(await membership(c.env.db, table.group.id, c.var.playerId!));
   if (problem) return fail(c, problem);
   const headers = new Headers(c.req.raw.headers);
   headers.set(PLAYER_HEADER, c.var.playerId!);

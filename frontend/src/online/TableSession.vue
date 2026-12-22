@@ -1,6 +1,6 @@
 <!-- One table's socket, and whatever surrounds the cards: lobby, result, pause, menu. -->
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useQueryClient } from "@tanstack/vue-query";
 import { invalidateResults, keys } from "@/api/queries";
 import BottomSheet from "@/components/BottomSheet.vue";
@@ -55,6 +55,9 @@ watch(
     if (status === "connecting") void qc.invalidateQueries({ queryKey: keys.online(props.id) });
   },
 );
+
+// Leaving: the rest of the app asks again who is at the table.
+onBeforeUnmount(() => void qc.invalidateQueries({ queryKey: keys.online(props.id) }));
 
 // Recorded: the leaderboard, the history and the rest have changed.
 watch(

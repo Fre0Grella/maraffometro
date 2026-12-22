@@ -103,7 +103,7 @@ beforeEach(async () => {
       const table = tables.get(name)!;
       return {
         open: async (...args: Parameters<OnlineTable["open"]>) => (await table.ready, table.object.open(...args)),
-        groupId: async () => (await table.ready, table.object.groupId()),
+        about: async () => (await table.ready, table.object.about()),
       };
     },
   };
@@ -180,6 +180,16 @@ describe("opening and joining", () => {
     expect(late.heard).toEqual([]);
   });
 
+  it("says whether anyone else is seated", async () => {
+    const { id, phones } = await opened();
+    const about = () => json<OnlineTableDTO>(call("GET", `/online/${id}`, players[0]!.cookie));
+    expect(await about()).toMatchObject({ others: false, over: false });
+    await phones[1]!.says({ type: "sit" });
+    expect((await about()).others).toBe(true);
+    await phones[1]!.says({ type: "unseat", seat: 1 });
+    expect((await about()).others).toBe(false);
+  });
+
   it("sends away whoever was only looking when it starts", async () => {
     const { table, phones } = await opened();
     const fifth = await table.phone("someone-else");
@@ -229,6 +239,7 @@ describe("a match", () => {
     const { phones } = await started();
     for (const p of phones) await p.says({ type: "want_end", on: true });
     expect(phones[0]!.view.phase).toBe("ended");
+    expect((await json<OnlineTableDTO>(call("GET", `/online/${phones[0]!.view.id}`, players[0]!.cookie))).over).toBe(true);
     expect(await json<MatchSummaryDTO[]>(call("GET", `/matches?group=${group.id}`))).toEqual([]);
   });
 

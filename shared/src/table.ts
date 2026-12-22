@@ -445,4 +445,7 @@ export interface OnlineTableDTO {
   group: GroupRefDTO;
   /** The caller belongs to that compagnia: only members can open the socket. */
   member: boolean;
+  /** Not just its opener: someone else is seated too. */
+  others: boolean;
+  over: boolean;
 }

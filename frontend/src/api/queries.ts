@@ -373,8 +373,9 @@ export function useGroupCalls() {
 // ── Online tables ──────────────────────────────────────────────────────────
 
 /** What a table's link shows before its socket opens. */
-export function useOnlineTable(id: MaybeRefOrGetter<string>) {
+export function useOnlineTable(id: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean> = true) {
   return useQuery({
+    enabled: computed(() => toValue(enabled)),
     queryKey: computed(() => keys.online(toValue(id))),
     queryFn: () => api<OnlineTableDTO>(`/online/${toValue(id)}`),
   });
