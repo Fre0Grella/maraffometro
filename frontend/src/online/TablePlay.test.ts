@@ -5,7 +5,6 @@ import {
   playable,
   suitOf,
   viewOf,
-  type FromTable,
   type PlayerDTO,
   type Seat,
   type TableState,
@@ -41,7 +40,6 @@ function match(random: () => number = seeded()) {
       online: [0, 1, 2, 3] as Seat[],
       recorded: false,
       cuttingAt: null,
-      lastTrick: null as Extract<FromTable, { type: "last_trick" }> | null,
       wake: null as { by: Seat; seat: Seat; n: number } | null,
       refusal: null as { code: string; n: number } | null,
     });
@@ -50,15 +48,10 @@ function match(random: () => number = seeded()) {
       send(message: ToTable) {
         sent.push(message);
         if (message.type === "cutting" || message.type === "wake") return;
-        if (message.type === "show_last_trick") {
-          for (const p of phones) p.state.lastTrick = { type: "last_trick", by: state.view.mySeat!, trick: table.lastTrick! };
-          return;
-        }
         const outcome = move(id, message);
         if (outcome.ok) refresh();
         else state.refusal = { code: outcome.refusal, n: sent.length };
       },
-      dismissLastTrick: () => (state.lastTrick = null),
     } as unknown as TableConnection;
     return { state, connection };
   });
@@ -147,13 +140,44 @@ describe("TablePlay", () => {
     expect(mine.text()).toContain("Hai la maraffa");
     await mine.find('[data-card="spade_4"]').trigger("click");
     expect(mine.find('[data-call="volo"]').attributes("disabled")).toBeUndefined();
-    expect(mine.find('[data-call="striscio"]').attributes("disabled")).toBeDefined();
-    await press(mine, "Busso");
-    expect(mine.find('[data-call="volo"]').attributes("disabled")).toBeDefined();
+    expect(mine.find('[data-call="striscio"]').exists()).toBe(false);
+    const call = async (c: string) => {
+      await mine.find(`[data-call="${c}"]`).trigger("click");
+      return mine.findAll('[data-call][aria-pressed="true"]').map((b) => b.attributes("data-call"));
+    };
+    expect(await call("volo")).toEqual(["volo"]);
+    expect(await call("busso")).toEqual(["busso"]);
     await mine.find('[data-card="coppe_1"]').trigger("click");
-    await press(mine, "Maraffa!");
-    await press(mine, "Gioca");
+    expect(await call("maraffa")).toEqual(["maraffa"]);
+    await press(mine, "Gioca · Maraffa!");
     expect(t.sent.at(-1)).toEqual({ type: "play", card: "coppe_1", calls: ["maraffa"] });
+  });
+
+  it("plays a card thrown upwards, but not one let go too soon or a maraffa undeclared", async () => {
+    const t = match();
+    t.set({
+      phase: "play",
+      trump: "coppe",
+      manoSeat: 0,
+      leader: 0,
+      hands: [["coppe_1", "coppe_2", "coppe_3", "denari_4"], [], [], []],
+    });
+    await nextTick();
+    const swipe = async (card: string, up: number) => {
+      const button = t.screens[0]!.find(`[data-card="${card}"]`).element;
+      const finger = (type: string, clientY: number) =>
+        button.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 100, clientY }));
+      finger("pointerdown", 500);
+      finger("pointermove", 500 - up);
+      finger("pointerup", 500 - up);
+      await nextTick();
+    };
+    await swipe("denari_4", 50);
+    await swipe("coppe_1", 150);
+    expect(t.sent).toHaveLength(0);
+    expect(t.screens[0]!.text()).toContain("se non la dichiari ora non vale");
+    await swipe("denari_4", 150);
+    expect(t.sent).toEqual([{ type: "play", card: "denari_4", calls: [] }]);
   });
 
   it("shows the last trick, wakes the slow and counts out a set", async () => {
@@ -162,12 +186,14 @@ describe("TablePlay", () => {
     const trick = [0, 1, 2, 3].map((seat) => ({ seat: seat as Seat, card: `denari_${(seat + 4) as 4}` as const, calls: [] }));
     t.set({ phase: "play", trump: "coppe", manoSeat: 1, leader: 1, lastTrick: trick });
     await nextTick();
-    await press(t.screens[0]!, "Fammi vedere l'ultima");
-    expect(t.screens[2]!.text()).toContain("anna chiede di vedere l'ultima");
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(t.screens[2]!.text()).not.toContain("di vedere l'ultima");
+    await press(t.screens[0]!, "Vedi l'ultima");
+    expect(t.screens[0]!.text()).toContain("L'ultima presa");
+    expect(t.screens[2]!.text()).not.toContain("L'ultima presa");
+    expect(t.sent).toHaveLength(0);
+    await press(t.screens[0]!, "Chiudi l'ultima presa");
+    expect(t.screens[0]!.text()).not.toContain("L'ultima presa");
 
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     await press(t.screens[0]!, "Sveglia!");
     expect(t.sent.at(-1)).toEqual({ type: "wake", seat: 1 });
     t.phones[1]!.state.wake = { by: 0, seat: 1, n: 1 };
@@ -181,11 +207,11 @@ describe("TablePlay", () => {
 
     t.set({ paused: null, phase: "set_over", sets: [{ target: 31, hands: Array(3).fill({ manoSeat: 0, points: [11, 0], maraffa: false }) }] });
     await nextTick();
-    expect(t.screens[0]!.text()).toContain("Set vostro!");
-    await press(t.screens[0]!, "Ai 41");
-    await press(t.screens[1]!, "Ci sto");
+    expect(t.screens[0]!.text()).toContain("Set 1 vinto da");
+    await press(t.screens[0]!, "Set a 41");
+    await press(t.screens[1]!, "Ci sto: 41");
     expect(t.table().proposal).toEqual({ target: 41, yes: [0, 1] });
-    await press(t.screens[2]!, "Finiamo qui");
+    await press(t.screens[2]!, "Fine partita");
     expect(t.table().phase).toBe("set_over");
     await press(t.screens[2]!, "Sì, finiamo");
     expect(t.table().phase).toBe("ended");

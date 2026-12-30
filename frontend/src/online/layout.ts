@@ -29,6 +29,16 @@ export const CALL_NAMES: Record<Call, string> = {
   fuori_tutto: "Fuori tutto",
   maraffa: "Maraffa!",
 };
+/** "Busso · Striscio" */
+export const callsText = (calls: readonly Call[]) => calls.map((c) => CALL_NAMES[c]).join(" · ");
+/** What each call tells the partner about the suit led. */
+export const CALL_MEANINGS: Record<Call, string> = {
+  busso: "gioca la più alta",
+  striscio: "me ne resta una",
+  volo: "non ne ho più",
+  fuori_tutto: "no A, 2, 3 di briscola",
+  maraffa: "+3 punti",
+};
 const RANK_NAMES: Partial<Record<number, string>> = { 1: "Asso", 8: "Fante", 9: "Cavallo", 10: "Re" };
 export const cardName = (card: Card) => `${RANK_NAMES[rankOf(card)] ?? rankOf(card)} di ${suitOf(card)}`;
 

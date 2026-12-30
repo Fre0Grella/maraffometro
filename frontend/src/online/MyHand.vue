@@ -5,6 +5,7 @@ import {
   sortHand,
   suitOf,
   trueCalls,
+  type Call,
   type Card,
   type Seat,
   type TableView,
@@ -37,13 +38,22 @@ const canPlay = computed(() => playable(cards.value, led.value));
 const myTurn = computed(() => props.view.phase === "play" && !full.value && props.view.waitingFor.includes(props.mySeat));
 const opening = computed(() => props.view.tricksTaken[0] + props.view.tricksTaken[1] === 0);
 const leading = computed(() => myTurn.value && props.view.trick.length === 0);
-const hasMaraffa = computed(() => {
-  const { trump } = props.view;
-  if (!trump || !leading.value || !opening.value) return false;
-  return trueCalls(props.view.myHand, `${trump}_1`, trump, true).includes("maraffa");
-});
+const hasMaraffa = computed(() => !!props.view.trump && possible(`${props.view.trump}_1`).includes("maraffa"));
 
 const selected = ref<Card | null>(null);
+const calls = ref<Call[]>([]);
+watch(selected, () => (calls.value = []));
+const possible = (card: Card) =>
+  leading.value && props.view.trump ? trueCalls(props.view.myHand, card, props.view.trump, opening.value) : [];
+function play(card: Card) {
+  emit("act", { type: "play", card, calls: calls.value });
+}
+/** Thrown with the finger; but three points must not be lost to a quick gesture. */
+function thrown(card: Card) {
+  if (card !== selected.value) calls.value = [];
+  if (possible(card).includes("maraffa") && !calls.value.includes("maraffa")) selected.value = card;
+  else play(card);
+}
 watch(canPlay, (now) => {
   if (selected.value && !now.includes(selected.value)) selected.value = null;
 });
@@ -60,21 +70,26 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
   <div data-hand class="hand">
     <p v-if="hasMaraffa" class="maraffa" role="status">Hai la maraffa! Gioca l'asso di briscola e dichiarala: +3.</p>
     <PlayBar
-      v-if="selected && view.phase === 'play' && view.trump"
-      :key="selected"
-      :hand="view.myHand"
-      :card="selected"
-      :trump="view.trump"
-      :opening="opening"
-      :leading="leading"
+      v-if="selected && view.phase === 'play'"
+      v-model="calls"
+      :possible="possible(selected)"
       :my-turn="myTurn"
       :busy="busy"
-      @act="emit('act', $event)"
+      @play="play(selected)"
     />
     <button v-if="cards.length" class="sort" :aria-label="`Ordine ${order === 'asc' ? 'crescente' : 'decrescente'}: cambia`" @click="flip">
       Ordine {{ order === "asc" ? "↑" : "↓" }}
     </button>
-    <HandFan v-if="cards.length" :cards="cards" :playable="canPlay" :selected="selected" @select="selected = $event" />
+    <HandFan
+      v-if="cards.length"
+      :cards="cards"
+      :playable="canPlay"
+      :selected="selected"
+      :can-throw="myTurn"
+      :busy="busy"
+      @select="selected = $event"
+      @throw="thrown"
+    />
   </div>
 </template>
 

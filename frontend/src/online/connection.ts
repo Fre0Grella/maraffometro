@@ -2,7 +2,6 @@ import { onScopeDispose, reactive, readonly } from "vue";
 import {
   CLOSED_NOT_SEATED,
   type FromTable,
-  type PlayedCard,
   type PlayerDTO,
   type Seat,
   type TableRefusal,
@@ -26,8 +25,6 @@ interface TableConnectionState {
   recorded: boolean;
   /** Where the cutter's finger is on the deck, 1 to 39; null when nobody is cutting. */
   cuttingAt: number | null;
-  /** Shown to everyone when someone asks; `dismissLastTrick` hides it here. */
-  lastTrick: { by: Seat; trick: PlayedCard[] } | null;
   /** The last knock for someone slow; `n` tells two in a row apart. */
   wake: { by: Seat; seat: Seat; n: number } | null;
   refusal: { code: TableRefusal; n: number } | null;
@@ -42,7 +39,6 @@ export function useTable(id: string) {
     online: [],
     recorded: false,
     cuttingAt: null,
-    lastTrick: null,
     wake: null,
     refusal: null,
   });
@@ -63,9 +59,6 @@ export function useTable(id: string) {
         break;
       case "cutting":
         state.cuttingAt = m.at;
-        break;
-      case "last_trick":
-        state.lastTrick = { by: m.by, trick: m.trick };
         break;
       case "wake":
         state.wake = { by: m.by, seat: m.seat, n: ++n };
@@ -141,9 +134,6 @@ export function useTable(id: string) {
   return {
     state: readonly(state) as Readonly<TableConnectionState>,
     send,
-    dismissLastTrick: () => {
-      state.lastTrick = null;
-    },
   };
 }
 

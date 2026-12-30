@@ -382,7 +382,7 @@ function end(s: TableState): void {
 
 /** A table as one player may see it: their own cards, and only how many the others hold. */
 export interface TableView
-  extends Omit<TableState, "deck" | "hands" | "lastTrick" | "piles" | "maraffa" | "leader"> {
+  extends Omit<TableState, "deck" | "hands" | "piles" | "maraffa" | "leader"> {
   mySeat: Seat | null;
   myHand: Card[];
   handSizes: [number, number, number, number];
@@ -395,11 +395,10 @@ export interface TableView
   setsWon: [number, number];
   /** The hand just finished, to count it out: at `count` and `set_over`. */
   lastHand: { hand: Hand; score: [number, number] } | null;
-  hasLastTrick: boolean;
 }
 
 export function viewOf(s: TableState, playerId: string): TableView {
-  const { deck: _deck, hands, lastTrick, piles, maraffa: _maraffa, leader: _leader, ...open } = s;
+  const { deck: _deck, hands, piles, maraffa: _maraffa, leader: _leader, ...open } = s;
   const at = s.seats.indexOf(playerId);
   const set = s.sets.at(-1);
   const counting = s.phase === "count" || s.phase === "set_over";
@@ -414,7 +413,6 @@ export function viewOf(s: TableState, playerId: string): TableView {
     score: set ? scoreSet(set).score : [0, 0],
     setsWon: scoreMatch(s).setsWon,
     lastHand: hand && { hand, score: handScore(hand) },
-    hasLastTrick: lastTrick !== null,
   };
 }
 
@@ -424,7 +422,6 @@ export function viewOf(s: TableState, playerId: string): TableView {
 export type TableMoment =
   /** Where the cutter's finger is on the deck, 1 to 39. */
   | { type: "cutting"; at: number }
-  | { type: "show_last_trick" }
   /** A knock on the table for whoever is slow. */
   | { type: "wake"; seat: Seat };
 
@@ -434,7 +431,6 @@ export type FromTable =
   | { type: "view"; view: TableView; players: Record<string, PlayerDTO>; online: Seat[]; recorded: boolean }
   | { type: "refused"; refusal: TableRefusal }
   | { type: "cutting"; at: number }
-  | { type: "last_trick"; by: Seat; trick: PlayedCard[] }
   | { type: "wake"; by: Seat; seat: Seat };
 
 /** The socket's close code for someone who isn't at a table already playing: no use reconnecting. */

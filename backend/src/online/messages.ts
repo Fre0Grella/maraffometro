@@ -32,7 +32,6 @@ const message = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pause") }),
   z.object({ type: z.literal("resume") }),
   z.object({ type: z.literal("cutting"), at: z.int().min(1).max(DECK.length - 1) }),
-  z.object({ type: z.literal("show_last_trick") }),
   z.object({ type: z.literal("wake"), seat }),
 ]) satisfies z.ZodType<ToTable>;
 
