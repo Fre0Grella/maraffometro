@@ -28,7 +28,12 @@ interface TableConnectionState {
   /** The last knock for someone slow; `n` tells two in a row apart. */
   wake: { by: Seat; seat: Seat; n: number } | null;
   refusal: { code: TableRefusal; n: number } | null;
+  /** Phrases and throws of the last few seconds, oldest first. */
+  teases: Tease[];
 }
+
+export type Tease = Extract<FromTable, { type: "say" | "throw" }> & { n: number };
+const TEASE_SHOWN_MS = 4000;
 
 /** This phone's line to an online table. Reconnects by itself: every view is whole, so nothing is missed. */
 export function useTable(id: string) {
@@ -41,6 +46,7 @@ export function useTable(id: string) {
     cuttingAt: null,
     wake: null,
     refusal: null,
+    teases: [],
   });
   let socket: WebSocket | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -62,6 +68,11 @@ export function useTable(id: string) {
         break;
       case "wake":
         state.wake = { by: m.by, seat: m.seat, n: ++n };
+        break;
+      case "say":
+      case "throw":
+        state.teases.push({ ...m, n: ++n });
+        setTimeout(() => state.teases.shift(), TEASE_SHOWN_MS);
         break;
       case "refused":
         state.refusal = { code: m.refusal, n: ++n };

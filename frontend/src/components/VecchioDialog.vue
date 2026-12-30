@@ -115,14 +115,6 @@ const frame = computed<Pose>(() => {
   height: 200px;
   margin: -24px -14px 0 auto;
 }
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 @keyframes blink {
   to {
     visibility: hidden;

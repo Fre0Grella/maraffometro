@@ -165,6 +165,14 @@ button {
   cursor: pointer;
   box-shadow: -2px 0 6px rgba(0, 0, 0, 0.35);
   transition: transform 0.15s ease, width 0.15s ease;
+  animation: arrive 0.3s ease-out;
+}
+/* `translate`, so it adds to the fan's own transform. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 -120px;
+  }
 }
 button.off {
   filter: brightness(0.5) grayscale(0.7);

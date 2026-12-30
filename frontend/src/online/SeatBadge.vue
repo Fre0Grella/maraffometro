@@ -1,4 +1,4 @@
-<!-- One player at the table: who they are, their signs, the cards in their hand. -->
+<!-- One player at the table: who they are, their signs, the cards in their hand. Tap to tease them. -->
 <script setup lang="ts">
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
 import DeckCard from "./DeckCard.vue";
@@ -17,7 +17,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="seat" :class="{ inline, turn: thinking }">
+  <button type="button" class="seat" aria-haspopup="dialog" :class="{ inline, turn: thinking }">
     <PlayerAvatar :player="person" :size="inline ? 28 : 38" />
     <span class="name">{{ person.name }}</span>
     <span v-if="mano || dealer" class="signs">
@@ -29,7 +29,7 @@ defineProps<{
     <span v-if="cards" class="backs" role="img" :aria-label="`${cards} carte`">
       <span v-for="i in cards" :key="i"><DeckCard :card="null" /></span>
     </span>
-  </div>
+  </button>
 </template>
 
 <style scoped>
@@ -40,7 +40,11 @@ defineProps<{
   gap: 2px;
   min-width: 0;
   max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
   text-align: center;
+  cursor: pointer;
 }
 .seat.inline {
   flex-direction: row;

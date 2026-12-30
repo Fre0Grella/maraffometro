@@ -1,7 +1,7 @@
 <!-- A trick on the table: each card in front of whoever played it, with what they called. -->
 <script setup lang="ts">
 import { winningCard, type PlayedCard, type Seat, type Suit } from "@maraffometro/shared";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import DeckCard from "./DeckCard.vue";
 import { callsText, cardName, POSITIONS, relSeat } from "./layout";
 
@@ -15,15 +15,25 @@ const props = defineProps<{
 
 /** The card taking the trick so far. */
 const taking = computed(() => (props.trick.length ? winningCard(props.trick.map((p) => p.card), props.trump) : -1));
+
+/** Where the trick goes when it's gathered: to whoever took it. */
+const to = ref<(typeof POSITIONS)[number]>("bottom");
+watch(
+  () => props.trick.length === 4 && props.trick[taking.value]!.seat,
+  (seat) => {
+    if (seat !== false) to.value = POSITIONS[relSeat(seat, props.mySeat)];
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
-  <ul class="trick">
+  <TransitionGroup tag="ul" name="take" class="trick" :class="`to-${to}`">
     <li v-for="(p, i) in trick" :key="p.card" :class="[POSITIONS[relSeat(p.seat, mySeat)], { taking: i === taking }, ...p.calls]">
       <span role="img" :aria-label="`${names[p.seat]}: ${cardName(p.card)}${i === taking ? ', sta prendendo' : ''}`"><DeckCard :card="p.card" /></span>
       <span v-if="p.calls.length" class="calls">{{ callsText(p.calls) }}</span>
     </li>
-  </ul>
+  </TransitionGroup>
 </template>
 
 <style scoped>
@@ -99,6 +109,25 @@ li > span:first-child {
 }
 .busso {
   animation: knock 0.6s ease-out;
+}
+.to-bottom {
+  --ty: 170px;
+}
+.to-top {
+  --ty: -150px;
+}
+.to-left {
+  --tx: -150px;
+}
+.to-right {
+  --tx: 150px;
+}
+.take-leave-active {
+  transition: transform 0.35s ease-in, opacity 0.35s ease-in;
+}
+.take-leave-to {
+  opacity: 0;
+  transform: translate(var(--tx, 0), var(--ty, 0)) scale(0.5);
 }
 @keyframes land {
   from {

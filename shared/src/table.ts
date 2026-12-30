@@ -4,6 +4,7 @@
  * or why not. The Durable Object keeps the state and carries messages; it
  * knows no rules. See docs/design/online-matches.md.
  */
+import { CHAT_KEPT, type ChatLine, type Phrase, type Throwable } from "./teasing";
 import {
   callsAllowed,
   playable,
@@ -94,6 +95,8 @@ export interface TableState {
   proposal: { target: SetTarget; yes: Seat[] } | null;
   /** Who wants to end the match early. */
   wantEnd: Seat[];
+  /** The latest lines, oldest first; gone with the table. */
+  chat: ChatLine[];
 }
 
 export type TableAction =
@@ -113,6 +116,7 @@ export type TableAction =
   | { type: "another_set"; target: SetTarget }
   | { type: "finish" }
   | { type: "want_end"; on: boolean }
+  | { type: "chat"; text: string }
   | { type: "pause" }
   | { type: "resume" };
 
@@ -136,6 +140,7 @@ export function newTable(id: string, groupId: string, openerId: string, others: 
     sets: [],
     proposal: null,
     wantEnd: [],
+    chat: [],
     ...clearedHand([]),
   };
 }
@@ -186,6 +191,10 @@ export function waitingFor(s: TableState): Seat[] {
       return [];
   }
 }
+
+/** No writing to each other with a hand's cards already seen and still to play. */
+export const canChat = (s: Pick<TableState, "phase" | "paused">) =>
+  !!s.paused || (s.phase !== "deal" && s.phase !== "trumps" && s.phase !== "play");
 
 function trickWinner(s: TableState): Seat {
   return s.trick[winningCard(s.trick.map((p) => p.card), s.trump!)]!.seat;
@@ -240,6 +249,11 @@ export function act(before: TableState, playerId: string, action: TableAction, r
       if (!opener) return refuse("not_opener");
       s.startedAt = now;
       startSet(s, s.target, seatAt(Math.floor(random() * 4)), random);
+      return done;
+
+    case "chat":
+      if (!canChat(s)) return refuse("not_now");
+      s.chat = [...s.chat, { by: playerId, text: action.text, at: now }].slice(-CHAT_KEPT);
       return done;
 
     // Holding and ending: open to anyone seated, whoever's turn it is
@@ -423,7 +437,9 @@ export type TableMoment =
   /** Where the cutter's finger is on the deck, 1 to 39. */
   | { type: "cutting"; at: number }
   /** A knock on the table for whoever is slow. */
-  | { type: "wake"; seat: Seat };
+  | { type: "wake"; seat: Seat }
+  | { type: "say"; phrase: Phrase }
+  | { type: "throw"; what: Throwable; at: Seat };
 
 export type ToTable = TableAction | TableMoment;
 
@@ -431,7 +447,9 @@ export type FromTable =
   | { type: "view"; view: TableView; players: Record<string, PlayerDTO>; online: Seat[]; recorded: boolean }
   | { type: "refused"; refusal: TableRefusal }
   | { type: "cutting"; at: number }
-  | { type: "wake"; by: Seat; seat: Seat };
+  | { type: "wake"; by: Seat; seat: Seat }
+  | { type: "say"; by: Seat; phrase: Phrase }
+  | { type: "throw"; by: Seat; what: Throwable; at: Seat };
 
 /** The socket's close code for someone who isn't at a table already playing: no use reconnecting. */
 export const CLOSED_NOT_SEATED = 4001;

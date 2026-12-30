@@ -29,6 +29,10 @@
         vede solo chi fa parte della compagnia; vengono cancellate dopo 30 giorni.
       </li>
       <li>
+        <strong>La chat dei tavoli online</strong>: gli ultimi 50 messaggi, visti solo da chi apre quel tavolo. Si
+        cancellano insieme al tavolo: circa un'ora dopo la fine, o dopo 7 giorni se la partita resta in sospeso.
+      </li>
+      <li>
         <strong>Le notifiche</strong>, se le attivi: l'indirizzo che il tuo browser ci dà per raggiungere il telefono.
         Viene cancellato quando le disattivi, esci o elimini l'account.
       </li>
