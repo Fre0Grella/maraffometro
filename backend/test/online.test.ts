@@ -381,13 +381,6 @@ describe("messages", () => {
     expect(phones.filter((p) => p.last("refused"))).toEqual([idle]);
   });
 
-  it("shows the last trick to everyone when anyone asks", async () => {
-    const { phones } = await started();
-    await playUntil(phones, (v) => v.hasLastTrick);
-    await phones[3]!.says({ type: "show_last_trick" });
-    for (const p of phones) expect(p.last("last_trick")).toMatchObject({ by: 3, trick: { length: 4 } });
-  });
-
   it("shows the cutter's finger to the others only", async () => {
     const { phones } = await started();
     const cutter = phones.find((p) => p.view.waitingFor[0] === p.view.mySeat)!;

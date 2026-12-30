@@ -17,7 +17,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="seat" :class="{ inline }">
+  <div class="seat" :class="{ inline, turn: thinking }">
     <PlayerAvatar :player="person" :size="inline ? 28 : 38" />
     <span class="name">{{ person.name }}</span>
     <span v-if="mano || dealer" class="signs">
@@ -47,6 +47,29 @@ defineProps<{
   justify-content: center;
   gap: 8px;
 }
+.seat :deep(.avatar) {
+  transition: transform 0.2s ease;
+}
+.turn :deep(.avatar) {
+  transform: scale(1.12);
+  animation: turn 1.4s ease-in-out infinite;
+}
+.inline.turn :deep(.avatar) {
+  margin-right: 6px;
+}
+.turn .name,
+.turn .state {
+  color: #ffd56b;
+}
+@keyframes turn {
+  from,
+  to {
+    box-shadow: 0 0 0 3px #ffd56b;
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(255, 213, 107, 0.45), 0 0 18px 4px rgba(255, 213, 107, 0.5);
+  }
+}
 .name {
   max-width: 100%;
   overflow: hidden;
@@ -64,8 +87,7 @@ defineProps<{
 .sign {
   padding: 0 6px;
   border-radius: 999px;
-  background: #e2b04a;
-  color: #2a1f17;
+  background: rgba(244, 236, 221, 0.22);
   font-size: 0.68rem;
   font-weight: 700;
 }

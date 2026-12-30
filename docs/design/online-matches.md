@@ -98,7 +98,7 @@ their own cards. Whoever leads a trick may add a call:
 | **Fuori tutto** | first trick, player di mano, no ace, 2 or 3 of trumps; goes with any other |
 | **Maraffa!** | first trick, player di mano, holding ace, 2 and 3 of trumps and leading the ace: +3. Not declared, not scored |
 
-A call that would be false is disabled. Everyone sees and hears it: the card
+Only the calls that would be true are offered. Everyone sees and hears it: the card
 slides, flies, or lands with a knock.
 
 ### Playing a card
@@ -108,12 +108,17 @@ slides, flies, or lands with a knock.
 - Press the fan and it opens; keep holding and slide, and the card under
   your finger comes out a little; release to choose it. Then pick a call or
   just *Gioca*. A tap on a card, or the keyboard, does the same.
+- Or throw it: pull the card up and let go. A maraffa not declared yet
+  stops it once, so the +3 isn't lost.
+- The card taking the trick so far stands out, and so does whoever's turn
+  it is.
 - Cards that don't follow suit are greyed out.
 - Sort by suit, ascending or descending; remembered on the phone. No
   dragging cards around.
 - The winner swipes the trick into a face-down pile. Points stay hidden
   until the count at the end of the hand.
-- *Fammi vedere*: anyone can show everybody the last trick, only that one.
+- *Vedi l'ultima*: you look at the last trick, only that one, and nobody
+  else sees it.
 
 ### Slow, gone, or leaving
 

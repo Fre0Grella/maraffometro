@@ -1,6 +1,6 @@
 <!-- A Piacentine card, face up, or its back when `card` is null. Fills its container's width. -->
 <script setup lang="ts">
-import { rankOf, suitOf, type Card } from "@maraffometro/shared";
+import { rankOf, type Card } from "@maraffometro/shared";
 import { computed } from "vue";
 import { cardName } from "./layout";
 
@@ -11,8 +11,7 @@ const INDEX = ["A", "2", "3", "4", "5", "6", "7", "F", "C", "R"];
 
 const face = computed(() => {
   if (!props.card) return null;
-  const suit = suitOf(props.card);
-  return { suit, index: INDEX[rankOf(props.card) - 1]!, label: cardName(props.card), src: `/carte/${props.card}.webp` };
+  return { index: INDEX[rankOf(props.card) - 1]!, label: cardName(props.card), src: `/carte/${props.card}.webp` };
 });
 </script>
 
@@ -20,10 +19,7 @@ const face = computed(() => {
   <span class="deck-card" :class="{ back: !face }" role="img" :aria-label="face?.label ?? 'Carta coperta'">
     <template v-if="face">
       <img :src="face.src" alt="" draggable="false" decoding="async" />
-      <span class="index">
-        <b>{{ face.index }}</b>
-        <svg viewBox="0 0 40 40"><use :href="`#s-${face.suit}`" /></svg>
-      </span>
+      <b class="index">{{ face.index }}</b>
     </template>
   </span>
 </template>
@@ -46,6 +42,7 @@ const face = computed(() => {
   -webkit-touch-callout: none;
 }
 img {
+  pointer-events: none;
   display: block;
   width: 100%;
   height: 100%;
@@ -54,23 +51,16 @@ img {
   position: absolute;
   top: 0;
   left: 0;
-  display: grid;
-  justify-items: center;
-  min-width: 1.4em;
+  min-width: 1.3em;
   padding: 2px 1px 3px;
   border-radius: 0 0 0.35em 0;
   background: #fff;
   color: #2a1f17;
   font-family: var(--display);
   font-size: clamp(11px, 20cqw, 30px);
-  line-height: 1;
-}
-b {
   font-weight: 800;
-}
-svg {
-  width: 0.95em;
-  height: 0.95em;
+  line-height: 1;
+  text-align: center;
 }
 .back {
   background: #fffaf1;

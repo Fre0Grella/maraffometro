@@ -1,80 +1,86 @@
-<!-- What goes with the selected card: the calls, when I lead, and "Gioca". -->
+<!-- What goes with the selected card: the calls I may truly make, when I lead, and "Gioca". -->
 <script setup lang="ts">
-import { callsAllowed, CALLS, trueCalls, type Call, type Card, type Suit, type ToTable } from "@maraffometro/shared";
-import { computed, ref } from "vue";
-import { CALL_NAMES } from "./layout";
+import { callsAllowed, type Call } from "@maraffometro/shared";
+import { CALL_MEANINGS, CALL_NAMES, callsText } from "./layout";
 
-const props = defineProps<{
-  hand: readonly Card[];
-  card: Card;
-  trump: Suit;
-  /** The first trick of the hand. */
-  opening: boolean;
-  /** The next card played leads the trick, and it is mine. */
-  leading: boolean;
-  myTurn: boolean;
-  busy: boolean;
-}>();
-const emit = defineEmits<{ act: [ToTable] }>();
+const props = defineProps<{ possible: readonly Call[]; myTurn: boolean; busy: boolean }>();
+const calls = defineModel<Call[]>({ required: true });
+defineEmits<{ play: [] }>();
 
-const chosen = ref<Call[]>([]);
-const possible = computed(() => trueCalls(props.hand, props.card, props.trump, props.opening));
-/** Fuori tutto and maraffa only exist on the first trick. */
-const shown = computed(() => CALLS.filter((c) => props.opening || (c !== "fuori_tutto" && c !== "maraffa")));
-/** Another tap on the table may have changed what is true since the choice. */
-const calls = computed(() => chosen.value.filter((c) => possible.value.includes(c)));
-const allowed = (c: Call) => calls.value.includes(c) || callsAllowed([...calls.value, c], possible.value);
-
+/** A call that can't go with those chosen takes their place. */
 function toggle(c: Call) {
-  chosen.value = calls.value.includes(c) ? calls.value.filter((x) => x !== c) : [...calls.value, c];
-}
-function play() {
-  emit("act", { type: "play", card: props.card, calls: props.leading ? calls.value : [] });
+  calls.value = calls.value.includes(c)
+    ? calls.value.filter((x) => x !== c)
+    : [...calls.value.filter((x) => callsAllowed([x, c], [...props.possible])), c];
 }
 </script>
 
 <template>
   <div class="playbar">
-    <div v-if="leading" class="calls" role="group" aria-label="Chiamate">
+    <div v-if="possible.length" class="calls" role="group" aria-label="Chiamate">
       <button
-        v-for="c in shown"
+        v-for="c in possible"
         :key="c"
-        class="chip"
+        class="call"
         :data-call="c"
         :aria-pressed="calls.includes(c)"
-        :disabled="!allowed(c)"
         @click="toggle(c)"
-      >{{ CALL_NAMES[c] }}</button>
+      >
+        <strong>{{ CALL_NAMES[c] }}</strong>
+        <small>{{ CALL_MEANINGS[c] }}</small>
+      </button>
     </div>
-    <p v-if="leading && possible.includes('maraffa') && !calls.includes('maraffa')" role="status">
+    <p v-if="possible.includes('maraffa') && !calls.includes('maraffa')" role="status">
       Tocca «Maraffa!»: se non la dichiari ora non vale.
     </p>
-    <button class="btn play" :disabled="!myTurn || busy" @click="play">Gioca</button>
+    <button class="btn block" :disabled="!myTurn || busy" @click="$emit('play')">
+      Gioca<template v-if="calls.length"> · {{ callsText(calls) }}</template>
+    </button>
+    <small v-if="myTurn">o lancia la carta verso l'alto</small>
   </div>
 </template>
 
 <style scoped>
 .playbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
+  display: grid;
   gap: 6px;
+  /* Clear of the sort button, which rides on the fan's corner. */
+  padding: 0 4px 4px;
+  text-align: center;
 }
 .calls {
-  display: contents;
+  display: flex;
+  gap: 6px;
+}
+.call {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  min-height: 50px;
+  padding: 4px 6px;
+  border: 1.5px solid rgba(244, 236, 221, 0.6);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.25);
+  color: #f4ecdd;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.call small {
+  font-size: 0.72rem;
+}
+.call[aria-pressed="true"] {
+  border-color: #ffd56b;
+  background: #ffd56b;
+  color: #2a1f17;
+  transform: scale(1.04);
 }
 p {
-  width: 100%;
   margin: 0;
   color: #f6e5bd;
   font-size: 0.85rem;
-  text-align: center;
 }
-.calls .chip {
-  min-height: 36px;
-}
-.play {
-  min-height: 40px;
+.playbar > small {
+  opacity: 0.8;
 }
 </style>

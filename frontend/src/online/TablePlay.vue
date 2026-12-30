@@ -7,7 +7,6 @@ import CutDeck from "./CutDeck.vue";
 import DealChoose from "./DealChoose.vue";
 import DealThrow from "./DealThrow.vue";
 import HandCount from "./HandCount.vue";
-import LastTrick from "./LastTrick.vue";
 import { personAt, POSITIONS, relSeat } from "./layout";
 import MyHand from "./MyHand.vue";
 import ScoreBar from "./ScoreBar.vue";
@@ -36,8 +35,8 @@ function act(message: ToTable) {
   if (message.type === "cutting") return props.table.send(message);
   if (busy.value) return;
   sentAt = Date.now();
-  // These two answer with a moment, not with a view.
-  if (message.type !== "wake" && message.type !== "show_last_trick") busy.value = true;
+  // It answers with a moment, not with a view.
+  if (message.type !== "wake") busy.value = true;
   props.table.send(message);
 }
 watch(
@@ -58,11 +57,12 @@ onBeforeUnmount(() => clearTimeout(refusedTimer));
 
 const status = computed(() => {
   const v = view.value!;
-  if (v.phase === "set_over") return mine.value ? "Set finito: decidi" : "Set finito";
-  if (v.phase === "ended") return "Partita finita";
   if (mine.value) return "Tocca a te";
   return `Tocca a ${awaited.value}`;
 });
+
+/** After a knock, I say how the cards are dealt. */
+const choosing = computed(() => mine.value && view.value!.phase === "deal" && !view.value!.dealing);
 
 const signs = (seat: Seat) => ({
   person: people.value[seat]!,
@@ -75,11 +75,12 @@ const others = computed(() => SEATS.filter((s) => s !== me.value));
 </script>
 
 <template>
-  <div v-if="view && view.phase !== 'lobby'" class="felt">
-    <ScoreBar :view="view" />
+  <div v-if="view && view.phase !== 'lobby'" class="table" :class="counting ? 'paper' : 'felt'">
+    <ScoreBar v-if="!counting" :view="view" />
 
     <main>
-      <HandCount v-if="counting && view.lastHand" :view="view" :my-seat="me" :names="names" :busy="busy" @act="act" />
+      <HandCount v-if="counting && view.lastHand" :view="view" :my-seat="me" :people="people" :busy="busy" @act="act" />
+      <DealChoose v-else-if="choosing" :dealer="view.dealer" :people="people" :busy="busy" @act="act" />
       <template v-else>
         <div class="seats" :class="{ playing: view.phase === 'play' }">
           <SeatBadge
@@ -104,12 +105,9 @@ const others = computed(() => SEATS.filter((s) => s !== me.value));
           @act="act"
         />
         <template v-else-if="view.phase === 'deal'">
-          <template v-if="!view.dealing">
-            <DealChoose v-if="mine" :dealer="view.dealer" :names="names" :busy="busy" @act="act" />
-            <p v-else>
-              {{ names[cutterOf(view.dealer)] }} ha bussato: {{ names[view.dealer] }} sceglie come dare
-            </p>
-          </template>
+          <p v-if="!view.dealing">
+            {{ names[cutterOf(view.dealer)] }} ha bussato: {{ names[view.dealer] }} sceglie come dare
+          </p>
           <DealThrow
             v-else
             :dealing="view.dealing"
@@ -129,18 +127,16 @@ const others = computed(() => SEATS.filter((s) => s !== me.value));
     </main>
 
     <TableNotices :state="state" :my-seat="me" :names="names" :refused="refused" @act="act" />
-    <div class="me">
-      <SeatBadge v-bind="signs(me)" :away="false" inline />
+    <div v-if="!counting" class="me">
+      <SeatBadge :class="{ turn: mine }" v-bind="signs(me)" :away="false" inline />
       <p class="status" :class="{ mine }" aria-live="polite">{{ status }}</p>
     </div>
     <MyHand v-if="!counting" :view="view" :my-seat="me" :busy="busy" @act="act" />
-
-    <LastTrick :shown="state.lastTrick" :my-seat="me" :names="names" @close="table.dismissLastTrick()" />
   </div>
 </template>
 
 <style scoped>
-.felt {
+.table {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -150,8 +146,14 @@ const others = computed(() => SEATS.filter((s) => s !== me.value));
   margin: 0 auto;
   padding-bottom: env(safe-area-inset-bottom);
   overflow: hidden;
+}
+.felt {
   background: var(--felt);
   color: #f4ecdd;
+}
+/* The count is the scorekeeper's page. */
+.paper {
+  background: var(--paper);
 }
 main {
   flex: 1;
@@ -201,8 +203,21 @@ main p {
   font-size: 0.9rem;
 }
 .status.mine {
-  color: #ffd56b;
+  padding: 4px 16px;
+  border-radius: 999px;
+  background: #ffd56b;
+  color: #2a1f17;
+  font-size: 1.05rem;
   font-weight: 800;
+  animation: mine 0.45s ease-out;
+}
+@keyframes mine {
+  from {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.15);
+  }
 }
 
 /* The app's buttons are drawn for cream paper: on the felt they turn light. */

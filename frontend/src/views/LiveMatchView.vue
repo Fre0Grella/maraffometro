@@ -6,8 +6,6 @@ import {
   HAND_POINTS,
   MARAFFA_BONUS,
   SET_TARGETS,
-  handScore,
-  seatsOfTeam,
   teamOfSeat,
   type Seat,
   type SetTarget,
@@ -19,6 +17,10 @@ import { useLiveMatch } from "@/stores/live";
 import { useOutbox } from "@/stores/outbox";
 import PlayerAvatar from "@/components/PlayerAvatar.vue";
 import BottomSheet from "@/components/BottomSheet.vue";
+import ScoreBoard from "@/components/ScoreBoard.vue";
+import SetHands from "@/components/SetHands.vue";
+import SetWon from "@/components/SetWon.vue";
+import { pairName } from "@/composables/pairName";
 
 const router = useRouter();
 const live = useLiveMatch();
@@ -33,7 +35,7 @@ const target = computed(() => live.currentSet?.target ?? 41);
 const setNumber = computed(() => s.value.sets.length);
 const setsWon = computed<[number, number]>(() => live.matchResult?.setsWon ?? [0, 0]);
 
-const teamName = (t: Team) => seatsOfTeam(t).map((seat) => s.value.seats[seat].name).join(" & ");
+const teamName = (t: Team) => pairName(s.value.seats, t);
 
 // ── Entering a hand ──────────────────────────────────────────────────────
 const points = ref<number | null>(null);
@@ -107,12 +109,6 @@ function discard() {
   router.replace("/");
 }
 
-const history = computed(() =>
-  (live.currentSet?.hands ?? [])
-    .map((h, i) => ({ h, i, add: handScore(h) }))
-    .reverse(),
-);
-
 const result = computed(() => live.matchResult);
 
 // ── Keep the screen on while scoring ─────────────────────────────────────
@@ -135,21 +131,12 @@ onMounted(() => {
       </div>
     </header>
 
-    <section class="board">
-      <div v-for="t in [0, 1] as Team[]" :key="t" class="side" :class="[`t${t}`, { mano: manoTeam === t && setWinner === null && !s.awaitingFirstMano }]">
-        <div class="players">
-          <PlayerAvatar v-for="seat in seatsOfTeam(t)" :key="seat" :player="s.seats[seat]" :size="28" />
-        </div>
-        <div class="names">{{ teamName(t) }}</div>
-        <div class="score num" aria-live="polite">{{ score[t] }}</div>
-        <div class="bar-track" aria-hidden="true">
-          <div class="bar-fill" :style="{ width: `${Math.min(100, (score[t] / target) * 100)}%` }" />
-        </div>
-        <div class="to-go muted">
-          {{ score[t] >= target ? "arrivati" : `ne mancano ${target - score[t]}` }}
-        </div>
-      </div>
-    </section>
+    <ScoreBoard
+      :players="s.seats"
+      :score="score"
+      :target="target"
+      :mano-team="setWinner === null && !s.awaitingFirstMano ? manoTeam : null"
+    />
 
     <section v-if="setWinner === null && s.awaitingFirstMano" class="denari">
       <p class="prompt">
@@ -216,30 +203,20 @@ onMounted(() => {
       </div>
     </template>
 
-    <section v-else class="set-over card" :class="`t${setWinner}`">
-      <p class="eyebrow">Set {{ setNumber }} vinto da</p>
-      <h2>{{ teamName(setWinner) }}</h2>
-      <p class="final num">{{ score[0] }}–{{ score[1] }}</p>
-      <p class="muted">Set {{ setsWon[0] }}–{{ setsWon[1] }}. Si continua?</p>
-      <div class="next">
-        <button v-for="t in SET_TARGETS" :key="t" class="btn" @click="nextSet(t)">Set a {{ t }}</button>
-      </div>
-      <button class="btn block finish" @click="finishing = true">Fine partita</button>
+    <SetWon
+      v-else
+      :number="setNumber"
+      :winner="setWinner"
+      :players="s.seats"
+      :score="score"
+      :sets-won="setsWon"
+      @next="nextSet"
+      @finish="finishing = true"
+    >
       <button class="btn ghost block" @click="undo">↶ Annulla l'ultima mano</button>
-    </section>
+    </SetWon>
 
-    <section v-if="history.length" class="history">
-      <h2 class="section-title">Mani del set</h2>
-      <ol>
-        <li v-for="{ h, i, add } in history" :key="i">
-          <span class="n num">{{ i + 1 }}</span>
-          <PlayerAvatar :player="s.seats[h.manoSeat]" :size="22" />
-          <span class="by">{{ s.seats[h.manoSeat].name }}</span>
-          <span v-if="h.maraffa" class="m">maraffa</span>
-          <span class="pts num"><span class="team-a">+{{ add[0] }}</span> <span class="team-b">+{{ add[1] }}</span></span>
-        </li>
-      </ol>
-    </section>
+    <SetHands :hands="live.currentSet?.hands ?? []" :players="s.seats" />
 
     <BottomSheet :open="choosingMano" title="Chi è di mano?" @close="choosingMano = false">
       <p class="muted">
@@ -354,83 +331,6 @@ onMounted(() => {
   text-align: right;
   font-size: 1.4rem;
   font-weight: 800;
-}
-
-.board {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.side {
-  position: relative;
-  display: grid;
-  gap: 2px;
-  padding: 12px 12px 10px;
-  border-radius: var(--radius);
-  border: 2px solid transparent;
-  background: var(--card);
-  box-shadow: var(--shadow);
-}
-.t0.side {
-  --tc: var(--team-a);
-  --ts: var(--team-a-soft);
-}
-.t1.side {
-  --tc: var(--team-b);
-  --ts: var(--team-b-soft);
-}
-.side.mano {
-  border-color: var(--tc);
-  background: var(--ts);
-}
-.side.mano::after {
-  content: "di mano";
-  position: absolute;
-  top: -9px;
-  right: 10px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--tc);
-  color: #fff;
-  font-size: 0.68rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.players {
-  display: flex;
-}
-.players > :last-child {
-  margin-left: -6px;
-}
-.names {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--tc);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.score {
-  font-size: clamp(3.2rem, 17vw, 4.6rem);
-  font-weight: 800;
-  line-height: 1;
-  margin: 4px 0 6px;
-}
-.bar-track {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--paper-2);
-  overflow: hidden;
-}
-.bar-fill {
-  height: 100%;
-  background: var(--tc);
-  transition: width 0.3s ease;
-}
-.to-go {
-  font-size: 0.75rem;
-  margin-top: 2px;
 }
 
 .mano-line {
@@ -601,44 +501,6 @@ onMounted(() => {
   font-size: 1.1rem;
 }
 
-.set-over {
-  margin-top: 16px;
-  padding: 20px 16px;
-  text-align: center;
-  display: grid;
-  gap: 8px;
-}
-.set-over.t0 {
-  border-color: var(--team-a);
-}
-.set-over.t1 {
-  border-color: var(--team-b);
-}
-.eyebrow {
-  margin: 0;
-  font-size: 0.75rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-2);
-}
-.set-over h2 {
-  font-size: 1.6rem;
-}
-.set-over.t0 h2 {
-  color: var(--team-a);
-}
-.set-over.t1 h2 {
-  color: var(--team-b);
-}
-.final {
-  margin: 0;
-  font-size: 2.4rem;
-  font-weight: 800;
-}
-.set-over p {
-  margin: 0;
-}
 .next {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -648,45 +510,6 @@ onMounted(() => {
 .next .btn {
   padding: 0 8px;
 }
-.finish {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: #2a1f17;
-}
-
-.history ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.history li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 2px;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.9rem;
-}
-.history .n {
-  width: 22px;
-  color: var(--ink-2);
-  font-weight: 700;
-}
-.history .by {
-  font-weight: 600;
-}
-.history .m {
-  font-size: 0.72rem;
-  font-weight: 800;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--gold-soft);
-}
-.history .pts {
-  margin-left: auto;
-  font-weight: 700;
-}
-
 .summary .big {
   font-size: 1.25rem;
   margin: 0 0 8px;

@@ -100,7 +100,6 @@ export class OnlineTable extends DurableObject<Bindings> {
     const playerId = this.playerOf(socket);
     switch (message.type) {
       case "cutting":
-      case "show_last_trick":
       case "wake":
         return this.moment(this.saved.state, playerId, message);
       default:
@@ -151,9 +150,6 @@ export class OnlineTable extends DurableObject<Bindings> {
     switch (m.type) {
       case "cutting":
         if (s.phase === "cut" && by === cutterOf(s.dealer)) this.tellAll({ type: "cutting", at: m.at }, playerId);
-        return;
-      case "show_last_trick":
-        if (s.lastTrick) this.tellAll({ type: "last_trick", by, trick: s.lastTrick });
         return;
       case "wake":
         if (!waitingFor(s).includes(m.seat)) return;

@@ -78,7 +78,7 @@ watch(
   <template v-else>
     <p v-if="state.status === 'connecting'" class="reconnect" role="status">Riconnessione…</p>
 
-    <div class="session" :class="{ playing }" :inert="!!view.paused">
+    <div class="session" :class="{ playing }" :inert="!!view.paused" @contextmenu="playing && $event.preventDefault()">
       <nav class="bar" aria-label="Tavolo">
         <RouterLink to="/" class="home muted">← Home</RouterLink>
         <template v-if="playing">
@@ -125,6 +125,11 @@ watch(
 .session.playing {
   height: 100dvh;
   background: var(--felt);
+  /* A long press is for the cards: no selecting, no callout, no double-tap zoom. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
 }
 .playing .home {
   color: #f4ecdd;
