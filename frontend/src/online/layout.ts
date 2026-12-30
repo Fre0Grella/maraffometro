@@ -10,6 +10,7 @@ import {
   type Seat,
   type Suit,
   type TableView,
+  type Throwable,
 } from "@maraffometro/shared";
 
 /** 0 me (bottom), 1 right, 2 partner (top), 3 left: play runs counterclockwise. */
@@ -39,6 +40,8 @@ export const CALL_MEANINGS: Record<Call, string> = {
   fuori_tutto: "no A, 2, 3 di briscola",
   maraffa: "+3 punti",
 };
+export const THROWABLE_LABELS: Record<Throwable, string> = { pomodoro: "Pomodoro", mattone: "Mattone", secchio: "Secchio d'acqua" };
+export const THROWABLE_NAMES: Record<Throwable, string> = { pomodoro: "un pomodoro", mattone: "un mattone", secchio: "un secchio d'acqua" };
 const RANK_NAMES: Partial<Record<number, string>> = { 1: "Asso", 8: "Fante", 9: "Cavallo", 10: "Re" };
 export const cardName = (card: Card) => `${RANK_NAMES[rankOf(card)] ?? rankOf(card)} di ${suitOf(card)}`;
 

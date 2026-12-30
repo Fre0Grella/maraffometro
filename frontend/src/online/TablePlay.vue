@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { cutterOf, SEATS, type Seat, type TableView, type ToTable } from "@maraffometro/shared";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import PlayerAvatar from "@/components/PlayerAvatar.vue";
 import type { TableConnection } from "./connection";
 import CutDeck from "./CutDeck.vue";
 import DealChoose from "./DealChoose.vue";
@@ -11,12 +12,16 @@ import { personAt, POSITIONS, relSeat } from "./layout";
 import MyHand from "./MyHand.vue";
 import ScoreBar from "./ScoreBar.vue";
 import SeatBadge from "./SeatBadge.vue";
+import { useTableSounds } from "./sounds";
 import TableNotices from "./TableNotices.vue";
+import TeaseSheet from "./TeaseSheet.vue";
+import TeaseShow from "./TeaseShow.vue";
 import TrickArea from "./TrickArea.vue";
 import TrumpPick from "./TrumpPick.vue";
 
 const props = defineProps<{ table: TableConnection }>();
 const state = props.table.state;
+useTableSounds(state);
 
 const view = computed(() => state.view as TableView | null);
 const me = computed<Seat>(() => view.value?.mySeat ?? 0);
@@ -32,7 +37,8 @@ const refused = ref(false);
 let sentAt = 0;
 let refusedTimer: ReturnType<typeof setTimeout> | undefined;
 function act(message: ToTable) {
-  if (message.type === "cutting") return props.table.send(message);
+  // Moments, not moves: the table answers with no view.
+  if (message.type === "cutting" || message.type === "say" || message.type === "throw") return props.table.send(message);
   if (busy.value) return;
   sentAt = Date.now();
   // It answers with a moment, not with a view.
@@ -61,10 +67,13 @@ const status = computed(() => {
   return `Tocca a ${awaited.value}`;
 });
 
+/** Whom I'm about to tease; myself, to say something. */
+const aim = ref<Seat | null>(null);
 /** After a knock, I say how the cards are dealt. */
 const choosing = computed(() => mine.value && view.value!.phase === "deal" && !view.value!.dealing);
 
 const signs = (seat: Seat) => ({
+  "data-seat": seat,
   person: people.value[seat]!,
   mano: view.value!.manoSeat === seat,
   dealer: view.value!.dealer === seat,
@@ -90,6 +99,7 @@ const others = computed(() => SEATS.filter((s) => s !== me.value));
             v-bind="signs(s)"
             :cards="view.handSizes[s]"
             :inline="view.phase === 'play' && relSeat(s, me) === 2"
+            @click="aim = s"
           />
           <div v-if="view.phase === 'play'" class="centre">
             <TrickArea :view="view" :my-seat="me" :names="names" :busy="busy" @act="act" />
@@ -128,10 +138,22 @@ const others = computed(() => SEATS.filter((s) => s !== me.value));
 
     <TableNotices :state="state" :my-seat="me" :names="names" :refused="refused" @act="act" />
     <div v-if="!counting" class="me">
-      <SeatBadge :class="{ turn: mine }" v-bind="signs(me)" :away="false" inline />
+      <SeatBadge :class="{ turn: mine }" v-bind="signs(me)" :away="false" inline @click="aim = me" />
+      <button class="talk" aria-label="Dì la tua" aria-haspopup="dialog" @click="aim = me">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c5 0 9 3 9 7s-4 7-9 7l-5 3 1-4c-3-1-5-3-5-6 0-4 4-7 9-7z" /></svg>
+      </button>
       <p class="status" :class="{ mine }" aria-live="polite">{{ status }}</p>
     </div>
+    <div v-else class="crew" role="group" aria-label="Al tavolo">
+      <button v-for="s in SEATS" :key="s" :data-seat="s" aria-haspopup="dialog" @click="aim = s">
+        <PlayerAvatar :player="people[s]!" :size="34" />
+        {{ s === me ? "Dì la tua" : names[s] }}
+      </button>
+    </div>
     <MyHand v-if="!counting" :view="view" :my-seat="me" :busy="busy" @act="act" />
+
+    <TeaseSheet :aim="aim" :my-seat="me" :names="names" @act="act" @close="aim = null" />
+    <TeaseShow v-for="t in state.teases" :key="t.n" :tease="t" :my-seat="me" :names="names" />
   </div>
 </template>
 
@@ -197,6 +219,44 @@ main p {
   justify-content: center;
   align-items: center;
   gap: 12px;
+}
+.talk {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.talk svg {
+  width: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.crew {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+}
+.crew button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
 .status {
   margin: 0;

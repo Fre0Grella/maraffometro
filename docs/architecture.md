@@ -101,7 +101,7 @@ Design docs:
 | Leaderboard: hiding provisional players | [design/leaderboard-filter.md](design/leaderboard-filter.md) | implemented |
 | Ongoing matches | [design/live-matches.md](design/live-matches.md) | implemented |
 | Cerca giocatori (push) | [design/lfg.md](design/lfg.md) | implemented |
-| Partite online | [design/online-matches.md](design/online-matches.md) | step 1 of 2 built |
+| Partite online | [design/online-matches.md](design/online-matches.md) | implemented |
 
 ## 6. Runtime
 

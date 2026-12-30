@@ -5,3 +5,4 @@ export * from "./lfg";
 export * from "./ranking";
 export * from "./cards";
 export * from "./table";
+export * from "./teasing";

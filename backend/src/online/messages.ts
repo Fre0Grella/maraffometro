@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CALLS, DECK, SET_TARGETS, SUITS, type ToTable } from "@maraffometro/shared";
+import { CALLS, CHAT_MAX_LENGTH, DECK, PHRASES, SET_TARGETS, SUITS, THROWABLES, type ToTable } from "@maraffometro/shared";
 
 const seat = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]);
 const target = z.literal(SET_TARGETS);
@@ -29,10 +29,13 @@ const message = z.discriminatedUnion("type", [
   z.object({ type: z.literal("another_set"), target }),
   z.object({ type: z.literal("finish") }),
   z.object({ type: z.literal("want_end"), on: z.boolean() }),
+  z.object({ type: z.literal("chat"), text: z.string().trim().min(1).max(CHAT_MAX_LENGTH) }),
   z.object({ type: z.literal("pause") }),
   z.object({ type: z.literal("resume") }),
   z.object({ type: z.literal("cutting"), at: z.int().min(1).max(DECK.length - 1) }),
   z.object({ type: z.literal("wake"), seat }),
+  z.object({ type: z.literal("say"), phrase: z.literal(PHRASES) }),
+  z.object({ type: z.literal("throw"), what: z.literal(THROWABLES), at: seat }),
 ]) satisfies z.ZodType<ToTable>;
 
 /** The message, or null if it isn't one of ours. */

@@ -21,7 +21,10 @@ onMounted(() => box.value?.focus());
 <template>
   <div class="paused">
     <section ref="box" class="box card" role="dialog" aria-modal="true" aria-labelledby="paused-title" tabindex="-1">
-      <h2 id="paused-title">Partita in pausa</h2>
+      <header>
+        <h2 id="paused-title">Partita in pausa</h2>
+        <slot />
+      </header>
       <ul>
         <li v-for="s in SEATS" :key="s">
           <PlayerChip v-if="table.state.players[view.seats[s]!]" :player="table.state.players[view.seats[s]!]!" />
@@ -55,6 +58,11 @@ onMounted(() => box.value?.focus());
   max-width: 420px;
   margin: auto;
   padding: 18px 16px;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 ul {
   list-style: none;

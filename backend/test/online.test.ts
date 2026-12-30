@@ -381,6 +381,41 @@ describe("messages", () => {
     expect(phones.filter((p) => p.last("refused"))).toEqual([idle]);
   });
 
+  it("passes on phrases and throws, not one after the other", async () => {
+    const { phones } = await started();
+    const [anna, bruno, carla] = phones as [Phone, Phone, Phone];
+    await anna.says({ type: "say", phrase: "Te sbrighi?" });
+    await anna.says({ type: "throw", what: "mattone", at: 1 });
+    await bruno.says({ type: "throw", what: "pomodoro", at: 0 });
+    await bruno.says({ type: "say", phrase: "gioca denari" } as unknown as ToTable);
+    for (const p of phones) expect(p.last("say")).toEqual({ type: "say", by: 0, phrase: "Te sbrighi?" });
+    expect(carla.heard.filter((m) => m.type === "throw")).toEqual([{ type: "throw", by: 1, what: "pomodoro", at: 0 }]);
+  });
+
+  it("chats only while no hand is being played", async () => {
+    const { phones, table } = await opened();
+    await phones[1]!.says({ type: "chat", text: "chi manca?" });
+    expect(phones[1]!.last("refused")).toBeDefined(); // not seated yet
+    for (const p of phones.slice(1)) await p.says({ type: "sit" });
+    await phones[1]!.says({ type: "chat", text: "  eccomi " });
+    await phones[1]!.says({ type: "chat", text: "   " });
+    await phones[0]!.says({ type: "start" });
+    await playUntil(phones, (v) => v.phase === "play");
+    await phones[2]!.says({ type: "chat", text: "ho il tre" });
+    const said = () => phones[3]!.view.chat.map((c) => c.text);
+    expect(said()).toEqual(["eccomi"]);
+    await playUntil(phones, (v) => v.phase === "count");
+    for (let i = 0; i < 60; i++) await phones[2]!.says({ type: "chat", text: `${i}` });
+    expect(said()).toHaveLength(50);
+    expect(said().at(-1)).toBe("59");
+
+    // A table stored before there was a chat.
+    delete (table.stored.get("table") as { state: Partial<TableView> }).state.chat;
+    await table.wake();
+    await phones[0]!.says({ type: "chat", text: "ancora qui" });
+    expect(said()).toEqual(["ancora qui"]);
+  });
+
   it("shows the cutter's finger to the others only", async () => {
     const { phones } = await started();
     const cutter = phones.find((p) => p.view.waitingFor[0] === p.view.mySeat)!;

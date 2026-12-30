@@ -1,7 +1,6 @@
 # Partite online (online matches)
 
-**Status:** approved; step 1 (a full match) built, and the *Online* switch in
-*Cerca chi manca*; the rest of step 2 (the feeling) to do
+**Status:** implemented; Marco still has to try the teasing and the sounds
 
 ## Goals
 
@@ -135,13 +134,14 @@ slides, flies, or lands with a knock.
 
 ### Teasing
 
-- **Chat:** free text while no hand is being played; deleted with the table.
-- **Phrases**, any time: *Te sbrighi*, *Beccami*, *'Ste carte fanno pietà*,
+- **Chat:** free text while no hand is being played, pauses included; the last
+  50 lines, deleted with the table.
+- **Phrases**, any time, from the bubble next to your name: *Te sbrighi*, *Beccami*, *'Ste carte fanno pietà*,
   *Che culo!*, *Ma dormi?*, *Bella!* Some come with one of the Vecchio's
   existing drawings. The list is one constant, easy to change.
-- **Throwables**, at a player: tomato, brick, bucket of water.
-- No emoji. A few seconds between one and the next.
-- Sounds, with a mute switch; vibration where the browser has it (iPhones
+- **Throwables**, at a player you tap: tomato, brick, bucket of water.
+- No emoji. Three seconds between one and the next, kept by the table.
+- Sounds, with a mute switch, made by the phone itself (`sounds.ts`): no files; vibration where the browser has it (iPhones
   don't).
 
 ## Cards
@@ -178,12 +178,12 @@ The phone sends **actions** (`sit`, `start`, `cut`, `knock`, `trump`,
 table answers each player with their whole **view**: their cards, how many
 the others hold, the trick, the score. Never deltas, so reconnecting is the
 same as any other update. The deck's position while cutting is only relayed,
-never stored.
+never stored; so are phrases and throws.
 
 ## Data
 
-- The table's state: one row in the object's own storage, rewritten at every
-  move. An alarm deletes it (an hour after the end or an unstarted lobby, 7
+- The table's state, chat included: one row in the object's own storage,
+  rewritten at every move or line. An alarm deletes it (an hour after the end or an unstarted lobby, 7
   days after a pause).
 - `matches.online` and `lfg_searches.online` (0 by default).
   Both only add a column; existing rows don't change.

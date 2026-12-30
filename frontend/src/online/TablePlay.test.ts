@@ -12,7 +12,7 @@ import {
 } from "@maraffometro/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive, readonly } from "vue";
-import type { TableConnection } from "./connection";
+import type { TableConnection, Tease } from "./connection";
 import TablePlay from "./TablePlay.vue";
 
 const IDS = ["anna", "bruno", "carla", "dario"];
@@ -42,12 +42,13 @@ function match(random: () => number = seeded()) {
       cuttingAt: null,
       wake: null as { by: Seat; seat: Seat; n: number } | null,
       refusal: null as { code: string; n: number } | null,
+      teases: [] as Tease[],
     });
     const connection = {
       state: readonly(state),
       send(message: ToTable) {
         sent.push(message);
-        if (message.type === "cutting" || message.type === "wake") return;
+        if (message.type === "cutting" || message.type === "wake" || message.type === "say" || message.type === "throw") return;
         const outcome = move(id, message);
         if (outcome.ok) refresh();
         else state.refusal = { code: outcome.refusal, n: sent.length };
@@ -178,6 +179,28 @@ describe("TablePlay", () => {
     expect(t.screens[0]!.text()).toContain("se non la dichiari ora non vale");
     await swipe("denari_4", 150);
     expect(t.sent).toEqual([{ type: "play", card: "denari_4", calls: [] }]);
+  });
+
+  it("teases: a phrase for all, a throw at one, and shows both", async () => {
+    const t = match();
+    const sheet = async (text: string) => {
+      [...document.querySelectorAll<HTMLButtonElement>(".sheet button")].find((b) => b.textContent!.includes(text))!.click();
+      await nextTick();
+    };
+    await press(t.screens[0]!, "Dì la tua");
+    await sheet("Te sbrighi?");
+    expect(t.sent.at(-1)).toEqual({ type: "say", phrase: "Te sbrighi?" });
+    await t.screens[2]!.find('[data-seat="1"]').trigger("click");
+    await sheet("Mattone");
+    expect(t.sent.at(-1)).toEqual({ type: "throw", what: "mattone", at: 1 });
+
+    t.phones[3]!.state.teases.push(
+      { type: "say", by: 0, phrase: "Te sbrighi?", n: 1 },
+      { type: "throw", by: 2, what: "mattone", at: 1, n: 2 },
+    );
+    await nextTick();
+    expect(t.screens[3]!.text()).toContain("Te sbrighi?");
+    expect(t.screens[3]!.text()).toContain("carla tira un mattone a bruno");
   });
 
   it("shows the last trick, wakes the slow and counts out a set", async () => {

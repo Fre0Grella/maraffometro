@@ -11,6 +11,7 @@ import {
   cutterOf,
   newTable,
   SEATS,
+  TEASE_MS,
   viewOf,
   waitingFor,
   type FromTable,
@@ -50,12 +51,16 @@ export class OnlineTable extends DurableObject<Bindings> {
   private saved: Saved | null = null;
   private people: Record<string, PlayerDTO> = {};
   private recording = false;
+  /** When each player last teased someone. */
+  private teasedAt = new Map<string, number>();
 
   constructor(ctx: DurableObjectState, env: Bindings) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     void ctx.blockConcurrencyWhile(async () => {
       this.saved = (await ctx.storage.get<Saved>("table")) ?? null;
+      // Tables stored before there was a chat.
+      if (this.saved) this.saved.state.chat ??= [];
     });
   }
 
@@ -101,6 +106,8 @@ export class OnlineTable extends DurableObject<Bindings> {
     switch (message.type) {
       case "cutting":
       case "wake":
+      case "say":
+      case "throw":
         return this.moment(this.saved.state, playerId, message);
       default:
         return this.action(this.saved, socket, playerId, message);
@@ -155,6 +162,12 @@ export class OnlineTable extends DurableObject<Bindings> {
         if (!waitingFor(s).includes(m.seat)) return;
         this.tellAll({ type: "wake", by, seat: m.seat });
         if (!this.online(s).includes(m.seat)) this.pushTurn(s, m.seat);
+        return;
+      case "say":
+      case "throw":
+        if (Date.now() - (this.teasedAt.get(playerId) ?? 0) < TEASE_MS) return;
+        this.teasedAt.set(playerId, Date.now());
+        this.tellAll({ ...m, by });
         return;
     }
   }

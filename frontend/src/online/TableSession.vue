@@ -6,8 +6,10 @@ import { invalidateResults, keys } from "@/api/queries";
 import BottomSheet from "@/components/BottomSheet.vue";
 import { noteTable } from "@/composables/openTable";
 import { useWakeLock } from "@/composables/wakeLock";
+import ChatButton from "./ChatButton.vue";
 import { useTable } from "./connection";
 import EndVote from "./EndVote.vue";
+import { muted, toggleMuted } from "./sounds";
 import TableLobby from "./TableLobby.vue";
 import TablePaused from "./TablePaused.vue";
 import TablePlay from "./TablePlay.vue";
@@ -36,6 +38,8 @@ watch([view, () => state.status], ([v, status]) => {
 });
 
 const menu = ref(false);
+const seated = computed(() => view.value?.mySeat != null);
+const chatReadAt = ref("");
 watch(
   () => !playing.value || !!view.value?.paused,
   (hide) => {
@@ -83,7 +87,16 @@ watch(
         <RouterLink to="/" class="home muted">← Home</RouterLink>
         <template v-if="playing">
           <button v-if="endersText" class="pill" @click="menu = true">{{ endersText }}</button>
-          <button class="more" aria-label="Menu della partita" aria-haspopup="dialog" @click="menu = true">⋯</button>
+          <button class="icon-btn" aria-label="Suoni" :aria-pressed="!muted" @click="toggleMuted">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9z" />
+              <path :d="muted ? 'm17 9 5 6m0-6-5 6' : 'M16.5 9c1.6 1.8 1.6 4.2 0 6M19 6.5c3 3.3 3 7.7 0 11'" />
+            </svg>
+          </button>
+        </template>
+        <ChatButton v-if="seated" v-model:read-at="chatReadAt" :table="table" />
+        <template v-if="playing">
+          <button class="icon-btn" aria-label="Menu della partita" aria-haspopup="dialog" @click="menu = true">⋯</button>
         </template>
       </nav>
       <TableLobby v-if="view.phase === 'lobby'" :table="table" />
@@ -91,7 +104,9 @@ watch(
       <TablePlay v-else :table="table" />
     </div>
 
-    <TablePaused v-if="view.paused" :table="table" />
+    <TablePaused v-if="view.paused" :table="table">
+      <ChatButton v-model:read-at="chatReadAt" :table="table" />
+    </TablePaused>
 
     <BottomSheet :open="menu" title="La partita" @close="menu = false">
       <div class="menu">
@@ -157,16 +172,6 @@ watch(
   font-weight: 700;
   white-space: nowrap;
   text-overflow: ellipsis;
-  cursor: pointer;
-}
-.more {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  background: var(--card);
-  font-weight: 800;
   cursor: pointer;
 }
 .reconnect {
